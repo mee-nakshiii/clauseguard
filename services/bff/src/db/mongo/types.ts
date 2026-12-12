@@ -1,3 +1,4 @@
+import type { ClauseLensAnalysisOutput, ClauseLensQaOutput, EnterpriseAnalysisOutput } from '@clauseguard/ai-core';
 import type { ExtractionStatus, WorkspaceScope } from '@clauseguard/domain';
 
 export interface ExtractedPageDoc {
@@ -28,15 +29,10 @@ export interface ClauseAnalysisRecord {
   contractId: string | null;
   documentId: string;
   provider: string;
-  status: string;
-  summary: string;
-  clauses: Array<{
-    title: string;
-    severity: string;
-    explanation: string;
-    pageNumber: number;
-    excerpt: string;
-  }>;
+  model: string;
+  analysisOrigin: string;
+  isLiveAi: boolean;
+  analysis: EnterpriseAnalysisOutput | ClauseLensAnalysisOutput;
   createdAt: string;
 }
 
@@ -64,7 +60,10 @@ export interface ClauseLensDocumentRecord {
   originalFileName: string | null;
   pageCount: number;
   pages: ExtractedPageDoc[];
-  analysis: Record<string, unknown> | null;
+  extractionStatus: ExtractionStatus;
+  extractionError?: string | null;
+  analysis: ClauseLensAnalysisOutput | null;
+  qaHistory: ClauseLensQaOutput[];
   createdAt: string;
   updatedAt: string;
 }

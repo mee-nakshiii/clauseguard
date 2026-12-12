@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
+import type { AiProvider } from '@clauseguard/ai-core';
 import {
   type ApprovalRequest,
   type ChecklistItem,
@@ -9,11 +10,15 @@ import {
   CreateApprovalRequestSchema,
   CreateChecklistItemSchema,
   CreateContractSchema,
+  EnterpriseAnalysisRequestSchema,
   UpdateContractSchema,
   calculateAnnualizedValue,
   computeContractDeadlines,
 } from '@clauseguard/domain';
-import { getExtractedDocumentsCollection } from '../db/mongo/client.js';
+import {
+  getClauseAnalysesCollection,
+  getExtractedDocumentsCollection,
+} from '../db/mongo/client.js';
 import { pool } from '../db/postgres/pool.js';
 import { publishEvent } from '../db/rabbitmq/client.js';
 import { invalidateOrganizationCache } from '../db/redis/client.js';
@@ -510,6 +515,129 @@ contractRouter.get('/:id/document/pages', async (req, res) => {
     extractionStatus: doc.extractionStatus,
     pages: doc.pages,
     extractedAt: doc.extractedAt,
+  });
+});
+
+contractRouter.post(
+  '/:id/analyze',
+  validateBody(EnterpriseAnalysisRequestSchema),
+  async (req, res) => {
+    const { id } = UuidParamSchema.parse(req.params);
+    const orgId = req.enterprise!.organizationId;
+    const userId = req.authUser!.id;
+    const body = req.body as z.infer<typeof EnterpriseAnalysisRequestSchema>;
+
+    const doc = await getExtractedDocumentsCollection().findOne(
+      {
+        organizationId: orgId,
+        contractId: id,
+        workspaceScope: 'ENTERPRISE',
+      },
+      { sort: { createdAt: -1 } }
+    );
+    if (!doc) {
+      throw new AppError(
+        404,
+        'EXTRACTED_DOCUMENT_NOT_FOUND',
+        'Upload a contract PDF before running AI document intelligence.'
+      );
+    }
+
+    const nonEmptyPages = doc.pages.filter((p) => p.text.trim().length > 0);
+    if (doc.extractionStatus !== 'EXTRACTED' || nonEmptyPages.length === 0) {
+      throw new AppError(
+        422,
+        'UNSUPPORTED_SCANNED_PDF',
+        'No extractable text was found in this PDF (it may be a scanned or image-only document). OCR is deferred for this MVP; AI analysis was not executed.'
+      );
+    }
+
+    const aiProvider = req.app.locals.aiProvider as AiProvider;
+    const analysis = await aiProvider.analyzeEnterpriseContract(nonEmptyPages);
+    const analysisId = crypto.randomUUID();
+    const nowIso = new Date().toISOString();
+
+    await getClauseAnalysesCollection().insertOne({
+      _id: analysisId,
+      workspaceScope: 'ENTERPRISE',
+      organizationId: orgId,
+      ownerUserId: userId,
+      contractId: id,
+      documentId: doc._id,
+      provider: analysis.provider,
+      model: analysis.model,
+      analysisOrigin: analysis.analysisOrigin,
+      isLiveAi: analysis.isLiveAi,
+      analysis,
+      createdAt: nowIso,
+    });
+
+    if (body.createSuggestedChecklists && analysis.suggestedChecklistItems.length > 0) {
+      for (const item of analysis.suggestedChecklistItems.slice(0, 10)) {
+        await pool.query(
+          `INSERT INTO clause_review_checklists (organization_id, contract_id, clause_category, title, assigned_role, notes)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [
+            orgId,
+            id,
+            item.clauseCategory,
+            item.title,
+            item.assignedRole,
+            `AI-suggested (${analysis.analysisOrigin}) — human review required: ${item.reason}`,
+          ]
+        );
+      }
+    }
+
+    await recordAuditEvent({
+      organizationId: orgId,
+      actorUserId: userId,
+      actorRole: req.enterprise!.role,
+      workspaceScope: 'ENTERPRISE',
+      entityType: 'clause_analysis',
+      entityId: analysisId,
+      action: 'CONTRACT_AI_ANALYZED',
+      metadata: {
+        contractId: id,
+        provider: analysis.provider,
+        model: analysis.model,
+        analysisOrigin: analysis.analysisOrigin,
+        findingsCount: analysis.findings.length,
+        createdSuggestedChecklists: body.createSuggestedChecklists,
+      },
+      requestId: req.requestId,
+    });
+
+    res.status(201).json({
+      analysisId,
+      contractId: id,
+      analysis,
+    });
+  }
+);
+
+contractRouter.get('/:id/analysis', async (req, res) => {
+  const { id } = UuidParamSchema.parse(req.params);
+  const orgId = req.enterprise!.organizationId;
+
+  const record = await getClauseAnalysesCollection().findOne(
+    {
+      organizationId: orgId,
+      contractId: id,
+      workspaceScope: 'ENTERPRISE',
+    },
+    { sort: { createdAt: -1 } }
+  );
+
+  if (!record) {
+    throw new AppError(404, 'ANALYSIS_NOT_FOUND', 'No AI analysis found for this contract.');
+  }
+
+  res.json({
+    analysisId: record._id,
+    contractId: id,
+    createdAt: record.createdAt,
+    analysis: record.analysis,
   });
 });
 

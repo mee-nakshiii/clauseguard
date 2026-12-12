@@ -43,6 +43,8 @@ Enterprise endpoints additionally require organization membership (`x-organizati
 - `POST /api/v1/contracts/:id/document` — Protected PDF upload (`multipart/form-data`, field `file`), validates `%PDF-` signature & size, extracts page text via `unpdf` into MongoDB `extracted_documents`, publishes `contract.document.uploaded` to RabbitMQ
 - `GET /api/v1/contracts/:id/document` — Authorized PDF binary download
 - `GET /api/v1/contracts/:id/document/pages` — Extracted page-by-page text from MongoDB
+- `POST /api/v1/contracts/:id/analyze` — Runs AI document intelligence on extracted pages (`createSuggestedChecklists?: boolean`), verifies citations against page text, stores analysis in MongoDB `clause_analyses` (observed by CDC worker). Returns `422 UNSUPPORTED_SCANNED_PDF` if PDF has no extractable text. Never auto-approves or mutates authoritative contract dates/values.
+- `GET /api/v1/contracts/:id/analysis` — Retrieves latest enterprise AI analysis from MongoDB
 
 ### Deadlines & Dashboard (Redis-Cached)
 - `GET /api/v1/deadlines/upcoming?days=90` — Upcoming renewal & notice deadlines (`X-Cache: HIT|MISS`)
@@ -64,10 +66,16 @@ Enterprise endpoints additionally require organization membership (`x-organizati
 
 ---
 
-## 4. ClauseLens Personal Documents (Isolation Foundation)
+## 4. ClauseLens — Understand Before You Sign (Consumer Personal Scope)
 
-- `POST /api/v1/clauselens/documents` — Create/upload personal ClauseLens document (`ownerUserId = req.authUser.id`)
+All ClauseLens endpoints strictly enforce `ownerUserId === req.authUser.id` (`403` for any other consumer or enterprise admin):
+
+- `POST /api/v1/clauselens/documents` — Upload/create personal ClauseLens document (`multipart/form-data` with optional `file` PDF + `title`, `documentType`); performs page-aware `unpdf` extraction
 - `GET /api/v1/clauselens/documents` — List only the authenticated user's personal documents
-- `GET /api/v1/clauselens/documents/:id` — Retrieve personal document; enforces `ownerUserId` check (`403` for any other user)
+- `GET /api/v1/clauselens/documents/:id` — Retrieve personal document, extracted pages, latest analysis, and Q&A history
+- `GET /api/v1/clauselens/documents/:id/document` — Authorized PDF binary download for owner only
+- `POST /api/v1/clauselens/documents/:id/analyze` — Analyze consequential clauses (`{ language: "en" | "ml" }`); returns must-know summary, before-you-sign checklist, verified excerpts/page numbers, plain-language + relatable examples + conditional what-if scenarios + questions + uncertainty + legal disclaimer. Returns `422 UNSUPPORTED_SCANNED_PDF` on scanned PDFs without extractable text.
+- `GET /api/v1/clauselens/documents/:id/analysis` — Retrieve stored ClauseLens analysis
+- `POST /api/v1/clauselens/documents/:id/ask` — Document-specific Q&A (`{ question, language: "en" | "ml" }`) grounded in extracted pages with verified citations & uncertainty note
 
-> **Not yet implemented (planned M4–M5):** Full AI ClauseLens explanation/Malayalam/Q&A endpoints, MongoDB Change Streams CDC worker, RabbitMQ async reminder worker, Vite Module Federation web UIs, and Expo mobile UI.
+> **Not yet implemented (planned M4–M5):** Vite Module Federation web UIs, Expo mobile UI, GitHub Actions CI, and separate scaling/legacy Java architecture docs.

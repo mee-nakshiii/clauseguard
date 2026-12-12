@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import type { AiProvider } from '@clauseguard/ai-core';
+import { config } from '../config.js';
 import { checkMongoHealth } from '../db/mongo/client.js';
 import { checkPostgresHealth } from '../db/postgres/pool.js';
 import { checkRabbitMqHealth } from '../db/rabbitmq/client.js';
@@ -7,10 +9,16 @@ import { metrics } from '../metrics.js';
 
 export const healthRouter = Router();
 
-healthRouter.get('/health', (_req, res) => {
+healthRouter.get('/health', (req, res) => {
+  const aiProvider = req.app.locals.aiProvider as AiProvider | undefined;
   res.json({
     status: 'ok',
     service: 'clauseguard-bff',
+    ai: {
+      provider: aiProvider?.name ?? config.AI_PROVIDER,
+      configured: aiProvider?.isConfigured() ?? false,
+      model: config.GEMINI_MODEL,
+    },
     timestamp: new Date().toISOString(),
   });
 });

@@ -1,0 +1,71 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 672 >>
+stream
+BT
+/F1 11 Tf
+54 740 Td
+15 TL
+(FICTIONAL DEMO DOCUMENT - FOR HACKATHON TESTING ONLY) Tj
+T* (CLOUD INFRASTRUCTURE SERVICES AGREEMENT \(Page 1 of 2\)) Tj
+T* (Provider: Contoso Cloud Platforms Inc. \(Fictional\)) Tj
+T* (Customer: Acme Global Demo Corp \(Fictional\)) Tj
+T* (Term: 2026-03-01 to 2027-02-28 | Monthly Fee: USD 3,200 \(USD 38,400/yr\)) Tj
+T* () Tj
+T* (Section 4. Data Privacy & Subprocessors:) Tj
+T* (Provider may transfer telemetry and operational logs to global subprocessors) Tj
+T* (listed on its portal, with 15 days notice via webpage update rather than email.) Tj
+T* (Security incident notification shall be provided within 72 hours of confirmation.) Tj
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 750 >>
+stream
+BT
+/F1 11 Tf
+54 740 Td
+15 TL
+(CLOUD INFRASTRUCTURE SERVICES AGREEMENT \(Page 2 of 2\)) Tj
+T* (Section 5. Limitation of Liability & Indemnification:) Tj
+T* (Provider total liability for any claim, including data loss, is strictly capped) Tj
+T* (at three \(3\) months of service fees paid prior to the incident.) Tj
+T* (Customer indemnifies Provider for all third-party claims arising from Customer data.) Tj
+T* () Tj
+T* (Section 6. Suspension, Notice & Ambiguous SLA Remedies:) Tj
+T* (Provider may suspend access immediately for suspected billing disputes over 10 days.) Tj
+T* (Cancellation requires 60 days prior written notice before Expiry Date.) Tj
+T* (Service Level uptime remedies are at Provider sole discretion without defined credits.) Tj
+ET
+endstream
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000191 00000 n 
+0000000317 00000 n 
+0000001039 00000 n 
+0000001165 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R >>
+startxref
+1965
+%%EOF

@@ -14,8 +14,10 @@ This plan prioritizes delivering a **working end-to-end hackathon MVP** today ac
   - `packages/domain`, `packages/api-client`, `packages/ai-core` (provider-independent AI interface).
   - `services/bff`: PostgreSQL 10-table migrations (`001_init.sql`), MongoDB indexes, Redis caching with invalidation, RabbitMQ topic publishing, JWT + scrypt auth, RBAC + strict isolation, protected PDF upload/download & `unpdf` page extraction, vendor/contract/deadline/checklist/approval/dashboard/notification/audit endpoints, ClauseLens personal document ownership endpoints, Pino redaction, `/health`, `/ready`, `/metrics`, and automated unit + live integration tests.
 
-## Milestone 3: ClauseLens AI Pipeline, CDC Worker & RabbitMQ Event Worker *(Next)*
-- **Goal:** Complete ClauseLens AI document analysis (English + Malayalam explanations, what-if scenarios, pre-signing questions, grounded Q&A), genuine MongoDB Change Streams CDC worker (`services/cdc-worker`), and RabbitMQ async event/reminder worker (`services/event-worker`).
+## Milestone 3: AI Document Intelligence, ClauseLens Backend, CDC & Event Workers *(Completed)*
+- **Goal:** Complete live Gemini AI (`gemini-3.5-flash-lite`) integration behind `@clauseguard/ai-core`, grounded Enterprise & ClauseLens (English + Malayalam + Q&A) endpoints, genuine MongoDB Change Streams CDC worker (`services/cdc-worker`), RabbitMQ consumer + 60/30/15-day reminder worker (`services/event-worker`), and 3 fictional demo PDFs (`demo/pdfs/`).
+
+## Milestone 4: Web Microfrontends (Vite + Module Federation) & Expo Mobile App *(Next)*
 
 ## Milestone 5: Web Microfrontends (Vite + Module Federation) & Expo Mobile App
 - **Goal:** Deliver functional UI across the federated web workspace and the React Native + Expo mobile app, wired end-to-end to the BFF.

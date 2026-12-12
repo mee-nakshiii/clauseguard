@@ -184,6 +184,8 @@ export interface ClauseLensDocumentSummary {
   documentType: string;
   originalFileName: string | null;
   pageCount: number;
+  extractionStatus?: string;
+  hasAnalysis?: boolean;
   createdAt: string;
 }
 

@@ -65,3 +65,12 @@ export type DeadlineStatus = (typeof DEADLINE_STATUSES)[number];
 
 export const EXTRACTION_STATUSES = ['PENDING', 'EXTRACTED', 'FAILED'] as const;
 export type ExtractionStatus = (typeof EXTRACTION_STATUSES)[number];
+
+export const CLAUSELENS_LANGUAGES = ['en', 'ml'] as const;
+export type ClauseLensLanguage = (typeof CLAUSELENS_LANGUAGES)[number];
+
+export const IMPACT_LEVELS = ['HIGH', 'MEDIUM', 'LOW'] as const;
+export type ImpactLevel = (typeof IMPACT_LEVELS)[number];
+
+export const AI_ANALYSIS_ORIGINS = ['LIVE_AI', 'FALLBACK_DETERMINISTIC'] as const;
+export type AiAnalysisOrigin = (typeof AI_ANALYSIS_ORIGINS)[number];

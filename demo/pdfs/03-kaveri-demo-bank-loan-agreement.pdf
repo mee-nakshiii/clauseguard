@@ -1,0 +1,72 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 687 >>
+stream
+BT
+/F1 11 Tf
+54 740 Td
+15 TL
+(FICTIONAL DEMO DOCUMENT - CONSUMER SAMPLE FOR CLAUSELENS TESTING ONLY) Tj
+T* (PERSONAL SECURED TERM LOAN AGREEMENT \(Page 1 of 2\)) Tj
+T* (Lender: Kaveri Demo Cooperative Bank Ltd. \(Fictional\)) Tj
+T* (Borrower: Ananya Nair \(Fictional Consumer\)) Tj
+T* (Principal Loan Amount: INR 1,500,000 | Tenure: 60 Months) Tj
+T* () Tj
+T* (Clause 2. Variable Interest Rate & Processing Fees:) Tj
+T* (Initial interest rate is 11.25% per annum, subject to unilateral quarterly reset) Tj
+T* (by the Lender based on internal benchmark changes without prior borrower consent.) Tj
+T* (Non-refundable processing fee of 2.5% and documentation fee of INR 12,500 apply.) Tj
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 829 >>
+stream
+BT
+/F1 11 Tf
+54 740 Td
+15 TL
+(PERSONAL SECURED TERM LOAN AGREEMENT \(Page 2 of 2\)) Tj
+T* (Clause 5. Collateral, Property Lien & Repossession:) Tj
+T* (Borrower creates an exclusive first-charge mortgage and lien over residential) Tj
+T* (property Parcel #402-B \(Fictional Address\) as continuing collateral security.) Tj
+T* (Upon 15 days payment default, Lender may initiate collateral enforcement and) Tj
+T* (accelerate the entire remaining principal balance immediately.) Tj
+T* () Tj
+T* (Clause 7. Prepayment Penalty, Auto-Debit & Personal Data Consent:) Tj
+T* (Early foreclosure carries a 4% prepayment penalty on outstanding principal.) Tj
+T* (Borrower grants irrevocable NACH auto-debit mandate and authorizes Lender to share) Tj
+T* (personal credit, location, and contact records with affiliated marketing partners.) Tj
+ET
+endstream
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000191 00000 n 
+0000000317 00000 n 
+0000001054 00000 n 
+0000001180 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R >>
+startxref
+2059
+%%EOF

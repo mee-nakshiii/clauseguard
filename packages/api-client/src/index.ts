@@ -125,4 +125,41 @@ export class ClauseGuardApiClient {
   listAuditEvents(): Promise<{ events: AuditEvent[] }> {
     return this.request('/api/v1/audit-events');
   }
+
+  analyzeContract(contractId: string, createSuggestedChecklists = false): Promise<unknown> {
+    return this.request(`/api/v1/contracts/${contractId}/analyze`, {
+      method: 'POST',
+      body: JSON.stringify({ createSuggestedChecklists }),
+    });
+  }
+
+  getContractAnalysis(contractId: string): Promise<unknown> {
+    return this.request(`/api/v1/contracts/${contractId}/analysis`);
+  }
+
+  listClauseLensDocuments(): Promise<{ documents: unknown[] }> {
+    return this.request('/api/v1/clauselens/documents');
+  }
+
+  getClauseLensDocument(documentId: string): Promise<{ document: unknown }> {
+    return this.request(`/api/v1/clauselens/documents/${documentId}`);
+  }
+
+  analyzeClauseLensDocument(documentId: string, language: 'en' | 'ml' = 'en'): Promise<unknown> {
+    return this.request(`/api/v1/clauselens/documents/${documentId}/analyze`, {
+      method: 'POST',
+      body: JSON.stringify({ language }),
+    });
+  }
+
+  askClauseLensQuestion(
+    documentId: string,
+    question: string,
+    language: 'en' | 'ml' = 'en'
+  ): Promise<unknown> {
+    return this.request(`/api/v1/clauselens/documents/${documentId}/ask`, {
+      method: 'POST',
+      body: JSON.stringify({ question, language }),
+    });
+  }
 }

@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@clauseguard/domain": "*",
-    "@google/genai": "^3.9.0"
+    "@google/genai": "^3.9.0",
+    "zod": "^4.6.7"
   }
 }

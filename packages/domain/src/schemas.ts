@@ -3,6 +3,7 @@ import {
   APPROVAL_STATUSES,
   BILLING_CYCLES,
   CHECKLIST_STATUSES,
+  CLAUSELENS_LANGUAGES,
   CONTRACT_STATUSES,
   REVIEWER_ROLES,
   VENDOR_STATUSES,
@@ -105,4 +106,17 @@ export const UpcomingDeadlinesQuerySchema = z.object({
 export const CreateClauseLensDocumentSchema = z.object({
   title: z.string().trim().min(2).max(200),
   documentType: z.string().trim().min(2).max(80).default('GENERAL'),
+});
+
+export const AnalyzeClauseLensSchema = z.object({
+  language: z.enum(CLAUSELENS_LANGUAGES).default('en'),
+});
+
+export const AskClauseLensSchema = z.object({
+  question: z.string().trim().min(3).max(1000),
+  language: z.enum(CLAUSELENS_LANGUAGES).default('en'),
+});
+
+export const EnterpriseAnalysisRequestSchema = z.object({
+  createSuggestedChecklists: z.boolean().default(false),
 });

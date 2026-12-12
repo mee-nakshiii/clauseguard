@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import multer from 'multer';
 import { ZodError } from 'zod';
+import { AiProviderError } from '@clauseguard/ai-core';
 import { logger } from './logger.js';
 
 export class AppError extends Error {
@@ -38,6 +39,17 @@ export function errorHandler(
         message: err.message,
         requestId: req.requestId,
         details: err.details,
+      },
+    });
+    return;
+  }
+
+  if (err instanceof AiProviderError) {
+    res.status(err.statusCode).json({
+      error: {
+        code: err.code,
+        message: err.message,
+        requestId: req.requestId,
       },
     });
     return;

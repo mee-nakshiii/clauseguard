@@ -1,19 +1,68 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
+import type { AiProvider } from '@clauseguard/ai-core';
 import {
+  AnalyzeClauseLensSchema,
+  AskClauseLensSchema,
   type ClauseLensDocumentSummary,
   CreateClauseLensDocumentSchema,
+  type ExtractionStatus,
 } from '@clauseguard/domain';
-import { getClauseLensDocumentsCollection } from '../db/mongo/client.js';
+import {
+  getClauseAnalysesCollection,
+  getClauseLensDocumentsCollection,
+} from '../db/mongo/client.js';
+import type { ClauseLensDocumentRecord } from '../db/mongo/types.js';
 import { AppError } from '../errors.js';
 import { requireAuth } from '../middleware/auth.js';
 import { pdfUpload } from '../middleware/upload.js';
 import { validateBody } from '../middleware/validate.js';
 import { recordAuditEvent } from '../services/audit.js';
-import { extractPdfPages, saveProtectedPdf } from '../services/pdfStorage.js';
+import {
+  extractPdfPages,
+  readProtectedPdf,
+  saveProtectedPdf,
+} from '../services/pdfStorage.js';
 
 export const clauselensRouter = Router();
 clauselensRouter.use(requireAuth);
+
+async function loadOwnedClauseLensDoc(
+  docId: string,
+  ownerUserId: string
+): Promise<ClauseLensDocumentRecord> {
+  const doc = await getClauseLensDocumentsCollection().findOne({
+    _id: docId,
+    workspaceScope: 'CLAUSELENS',
+  });
+
+  if (!doc) {
+    throw new AppError(404, 'CLAUSELENS_DOC_NOT_FOUND', 'Personal document not found.');
+  }
+
+  // Strict personal ownership check (enterprise admins cannot read another user's ClauseLens doc)
+  if (doc.ownerUserId !== ownerUserId) {
+    throw new AppError(
+      403,
+      'DOCUMENT_OWNERSHIP_FORBIDDEN',
+      'You do not have permission to access this personal document.'
+    );
+  }
+
+  return doc;
+}
+
+function assertExtractablePages(doc: ClauseLensDocumentRecord) {
+  const nonEmptyPages = doc.pages.filter((p) => p.text.trim().length > 0);
+  if (doc.extractionStatus !== 'EXTRACTED' || nonEmptyPages.length === 0) {
+    throw new AppError(
+      422,
+      'UNSUPPORTED_SCANNED_PDF',
+      'This document has no extractable text (it may be a scanned or image-only PDF). OCR is deferred for this MVP; ClauseLens cannot analyze unreadable scans without risking hallucination.'
+    );
+  }
+  return nonEmptyPages;
+}
 
 clauselensRouter.post(
   '/documents',
@@ -27,6 +76,8 @@ clauselensRouter.post(
     let originalFileName: string | null = null;
     let pageCount = 0;
     let pages: Array<{ pageNumber: number; text: string }> = [];
+    let extractionStatus: ExtractionStatus = 'PENDING';
+    let extractionError: string | null = null;
 
     if (req.file) {
       storageKey = await saveProtectedPdf('clauselens', req.file.buffer);
@@ -34,6 +85,8 @@ clauselensRouter.post(
       const extracted = await extractPdfPages(req.file.buffer);
       pageCount = extracted.pageCount;
       pages = extracted.pages;
+      extractionStatus = extracted.extractionStatus;
+      extractionError = extracted.extractionError;
     }
 
     const docId = crypto.randomUUID();
@@ -48,7 +101,10 @@ clauselensRouter.post(
       originalFileName,
       pageCount,
       pages,
+      extractionStatus,
+      extractionError,
       analysis: null,
+      qaHistory: [],
       createdAt: nowIso,
       updatedAt: nowIso,
     });
@@ -61,7 +117,7 @@ clauselensRouter.post(
       entityType: 'clauselens_document',
       entityId: docId,
       action: 'CLAUSELENS_DOCUMENT_CREATED',
-      metadata: { documentType: body.documentType, pageCount },
+      metadata: { documentType: body.documentType, pageCount, extractionStatus },
       requestId: req.requestId,
     });
 
@@ -72,6 +128,8 @@ clauselensRouter.post(
       documentType: body.documentType,
       originalFileName,
       pageCount,
+      extractionStatus,
+      hasAnalysis: false,
       createdAt: nowIso,
     };
 
@@ -95,31 +153,15 @@ clauselensRouter.get('/documents', async (req, res) => {
       documentType: d.documentType,
       originalFileName: d.originalFileName,
       pageCount: d.pageCount,
+      extractionStatus: d.extractionStatus,
+      hasAnalysis: Boolean(d.analysis),
       createdAt: d.createdAt,
     })),
   });
 });
 
 clauselensRouter.get('/documents/:id', async (req, res) => {
-  const ownerUserId = req.authUser!.id;
-  const doc = await getClauseLensDocumentsCollection().findOne({
-    _id: req.params.id,
-    workspaceScope: 'CLAUSELENS',
-  });
-
-  if (!doc) {
-    throw new AppError(404, 'CLAUSELENS_DOC_NOT_FOUND', 'Personal document not found.');
-  }
-
-  // Strict personal ownership check (even enterprise admins cannot read another user's ClauseLens doc)
-  if (doc.ownerUserId !== ownerUserId) {
-    throw new AppError(
-      403,
-      'DOCUMENT_OWNERSHIP_FORBIDDEN',
-      'You do not have permission to access this personal document.'
-    );
-  }
-
+  const doc = await loadOwnedClauseLensDoc(String(req.params.id), req.authUser!.id);
   res.json({
     document: {
       id: doc._id,
@@ -128,8 +170,147 @@ clauselensRouter.get('/documents/:id', async (req, res) => {
       documentType: doc.documentType,
       originalFileName: doc.originalFileName,
       pageCount: doc.pageCount,
+      extractionStatus: doc.extractionStatus,
       pages: doc.pages,
+      analysis: doc.analysis,
+      qaHistory: doc.qaHistory ?? [],
       createdAt: doc.createdAt,
+      updatedAt: doc.updatedAt,
     },
   });
 });
+
+clauselensRouter.get('/documents/:id/document', async (req, res) => {
+  const doc = await loadOwnedClauseLensDoc(String(req.params.id), req.authUser!.id);
+  if (!doc.storageKey) {
+    throw new AppError(404, 'PDF_NOT_FOUND', 'No PDF file was uploaded for this document.');
+  }
+
+  const buffer = await readProtectedPdf(doc.storageKey);
+  const safeName = (doc.originalFileName || 'document.pdf').replace(/["\r\n]/g, '_');
+
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+  res.setHeader('Content-Length', String(buffer.length));
+  res.send(buffer);
+});
+
+clauselensRouter.post(
+  '/documents/:id/analyze',
+  validateBody(AnalyzeClauseLensSchema),
+  async (req, res) => {
+    const ownerUserId = req.authUser!.id;
+    const doc = await loadOwnedClauseLensDoc(String(req.params.id), ownerUserId);
+    const nonEmptyPages = assertExtractablePages(doc);
+    const { language } = req.body as { language: 'en' | 'ml' };
+
+    const aiProvider = req.app.locals.aiProvider as AiProvider;
+    const analysis = await aiProvider.analyzeClauseLensDocument(nonEmptyPages, language);
+    const nowIso = new Date().toISOString();
+
+    await getClauseLensDocumentsCollection().updateOne(
+      { _id: doc._id, ownerUserId },
+      { $set: { analysis, updatedAt: nowIso } }
+    );
+
+    const analysisRecordId = crypto.randomUUID();
+    await getClauseAnalysesCollection().insertOne({
+      _id: analysisRecordId,
+      workspaceScope: 'CLAUSELENS',
+      organizationId: null,
+      ownerUserId,
+      contractId: null,
+      documentId: doc._id,
+      provider: analysis.provider,
+      model: analysis.model,
+      analysisOrigin: analysis.analysisOrigin,
+      isLiveAi: analysis.isLiveAi,
+      analysis,
+      createdAt: nowIso,
+    });
+
+    await recordAuditEvent({
+      organizationId: null,
+      actorUserId: ownerUserId,
+      actorRole: req.authUser!.defaultRole,
+      workspaceScope: 'CLAUSELENS',
+      entityType: 'clauselens_analysis',
+      entityId: analysisRecordId,
+      action: 'CLAUSELENS_DOCUMENT_ANALYZED',
+      metadata: {
+        documentId: doc._id,
+        language,
+        provider: analysis.provider,
+        model: analysis.model,
+        analysisOrigin: analysis.analysisOrigin,
+        clausesCount: analysis.clauses.length,
+      },
+      requestId: req.requestId,
+    });
+
+    res.status(201).json({
+      documentId: doc._id,
+      analysis,
+    });
+  }
+);
+
+clauselensRouter.get('/documents/:id/analysis', async (req, res) => {
+  const doc = await loadOwnedClauseLensDoc(String(req.params.id), req.authUser!.id);
+  if (!doc.analysis) {
+    throw new AppError(
+      404,
+      'ANALYSIS_NOT_FOUND',
+      'No ClauseLens analysis exists for this document yet.'
+    );
+  }
+  res.json({
+    documentId: doc._id,
+    analysis: doc.analysis,
+  });
+});
+
+clauselensRouter.post(
+  '/documents/:id/ask',
+  validateBody(AskClauseLensSchema),
+  async (req, res) => {
+    const ownerUserId = req.authUser!.id;
+    const doc = await loadOwnedClauseLensDoc(String(req.params.id), ownerUserId);
+    const nonEmptyPages = assertExtractablePages(doc);
+    const { question, language } = req.body as { question: string; language: 'en' | 'ml' };
+
+    const aiProvider = req.app.locals.aiProvider as AiProvider;
+    const qaResult = await aiProvider.answerClauseLensQuestion(nonEmptyPages, question, language);
+    const nowIso = new Date().toISOString();
+
+    await getClauseLensDocumentsCollection().updateOne(
+      { _id: doc._id, ownerUserId },
+      {
+        $push: { qaHistory: qaResult },
+        $set: { updatedAt: nowIso },
+      }
+    );
+
+    await recordAuditEvent({
+      organizationId: null,
+      actorUserId: ownerUserId,
+      actorRole: req.authUser!.defaultRole,
+      workspaceScope: 'CLAUSELENS',
+      entityType: 'clauselens_qa',
+      entityId: doc._id,
+      action: 'CLAUSELENS_QUESTION_ASKED',
+      metadata: {
+        language,
+        provider: qaResult.provider,
+        analysisOrigin: qaResult.analysisOrigin,
+        citationsCount: qaResult.citations.length,
+      },
+      requestId: req.requestId,
+    });
+
+    res.status(201).json({
+      documentId: doc._id,
+      qa: qaResult,
+    });
+  }
+);
