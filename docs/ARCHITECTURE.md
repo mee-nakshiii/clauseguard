@@ -110,11 +110,16 @@ Verified package compatibility (checked against npm registry prior to installati
 
 ## 5. Persistence, Caching, Messaging & Genuine CDC
 
-- **PostgreSQL (Relational Source of Truth):** `users`, `organizations`, `memberships` (roles: `LEGAL`, `FINANCE`, `DEPARTMENT_OWNER`, `CONSUMER`), `vendors`, `contracts`, `approval_workflows`, `approval_steps`, `renewal_deadlines` (60/30/15-day tracking), `audit_logs`.
-- **MongoDB Replica Set `rs0` (Document Store):** `extracted_documents` (per-page text array & metadata), `clause_analyses` (Enterprise risk checklists & ClauseLens plain-language/Malayalam analyses), `review_comments`, `clauselens_qa_threads`.
-- **Redis (Cache):** Caches upcoming renewal feeds and enterprise spend/status dashboard aggregates with explicit TTL and invalidation on contract/workflow updates.
-- **RabbitMQ (Async Messaging):** Handles asynchronous document extraction/AI jobs (`document.uploaded`) and notification dispatches (`deadline.reminder.due`, `approval.updated`).
-- **Genuine Database CDC (`services/cdc-worker`):** Connects to MongoDB `rs0` via **MongoDB Change Streams** (`collection.watch()` with resume token persistence), observing database-level inserts/updates to `extracted_documents` and `clause_analyses` and publishing corresponding integration events to RabbitMQ. Application-emitted events from the BFF are explicitly distinguished from this database CDC pipeline.
+- **PostgreSQL (Relational Source of Truth — Implemented M2):** `users`, `organizations`, `organization_memberships`, `vendors`, `contracts`, `clause_review_checklists`, `approval_requests`, `renewal_deadlines` (60/30/15-day tracking + cancellation notice deadline + expiry date), `notifications`, `audit_events`.
+- **MongoDB Replica Set `rs0` (Document Store — Implemented M2 Collections/Indexes):** `extracted_documents` (per-page text array & metadata), `clause_analyses`, `review_data`, `clauselens_documents`, indexed by `organizationId`/`contractId` and `ownerUserId`.
+- **Dual-Store Consistency & Recovery Behavior (Implemented M2):**
+  - ClauseGuard does **not** assume distributed two-phase commit across PostgreSQL and MongoDB.
+  - On contract PDF upload, the file is validated (`%PDF-` signature & size) and written to protected local storage, page text is extracted via `unpdf`, and the MongoDB `extracted_documents` record is inserted before updating PostgreSQL `contracts` metadata.
+  - If the MongoDB insert fails, the stored PDF is cleaned up immediately. If the subsequent PostgreSQL update fails, both the stored PDF and orphan MongoDB document are cleaned up via compensating deletes.
+  - If PDF text extraction fails (e.g., scanned/image-only PDF), the file is still preserved safely and MongoDB records `extractionStatus: 'FAILED'` with `extractionError` so re-extraction can be retried later without data loss.
+- **Redis (Cache — Implemented M2):** Caches `dashboard/summary` and `deadlines/upcoming` using tenant-scoped keys (`cg:org:{orgId}:dashboard:summary`, `cg:org:{orgId}:deadlines:upcoming:{days}`) with 60s TTL and `SCAN`-based invalidation on vendor, contract, PDF upload, and approval mutations.
+- **RabbitMQ (Async Messaging — Connection & Publishing Implemented M2; Consumer Planned M4):** Durable topic exchange `clauseguard.events` receives `contract.created`, `contract.document.uploaded`, `contract.approval.requested`, and `contract.approval.decided` metadata events.
+- **Genuine Database CDC (`services/cdc-worker` — Planned M4):** Will connect to MongoDB `rs0` via **MongoDB Change Streams** (`collection.watch()` with resume token persistence), observing database-level changes and publishing corresponding events to RabbitMQ. Application-emitted events from the BFF are explicitly distinguished from this database CDC pipeline.
 
 ---
 
@@ -133,5 +138,6 @@ Verified package compatibility (checked against npm registry prior to installati
 ## 7. Implementation Status & Separate Design Documents
 
 - **Implemented in Milestone 1:** Monorepo workspace scaffolding, TypeScript base configuration, `.env.example`, Docker Compose stack (`postgres`, `mongodb` replica set `rs0`, `mongo-init`, `redis`, `rabbitmq`), infrastructure health checks, and baseline documentation.
-- **Planned (Milestones 2–6):** Shared packages, BFF REST API & auth, PDF extraction & Gemini AI pipeline, CDC & event workers, Vite Module Federation web apps, Expo mobile app, tests, and GitHub Actions CI/CD.
+- **Implemented in Milestone 2:** Shared packages (`@clauseguard/domain`, `@clauseguard/api-client`, `@clauseguard/ai-core`), PostgreSQL migrations (`001_init.sql`), MongoDB indexes, idempotent development seed script, and the Express + TypeScript REST BFF (`services/bff`: auth/RBAC, vendor/contract CRUD, protected PDF upload/download & `unpdf` page extraction, deadline & dashboard Redis caching, checklists, human approvals, notifications, audit events, ClauseLens personal document ownership isolation, Pino redaction, `/health`, `/ready`, `/metrics`).
+- **Planned (Milestones 3–6):** Full AI ClauseLens analysis/Malayalam Q&A, Change Streams CDC worker, RabbitMQ async reminder worker, Vite Module Federation web apps, Expo mobile app, and GitHub Actions CI/CD.
 - **Documented Separately (Architecture Designs):** Horizontal deployment scaling (`docs/DEPLOYMENT_SCALING.md`) and legacy enterprise Java API integration (`docs/LEGACY_JAVA_INTEGRATION.md`).

@@ -2,63 +2,72 @@
 
 AI-assisted vendor contract lifecycle management (**Enterprise Contract Management**, primary workspace) and accessible legal document understanding (**ClauseLens — Understand Before You Sign**, consumer-facing subsection).
 
-> **Current Status (Milestone 1):** Architecture blueprint, implementation plan, npm workspaces monorepo skeleton, and local Docker Compose infrastructure (PostgreSQL, MongoDB `rs0` replica set, Redis, RabbitMQ) with health checks are established. Application services and UI screens will be implemented in subsequent milestones.
+> **Current Status (Milestone 2 Implemented):**
+> - **Implemented:** Monorepo shared packages (`@clauseguard/domain`, `@clauseguard/api-client`, `@clauseguard/ai-core`), Docker Compose local stack (PostgreSQL 16, MongoDB 7 replica set `rs0`, Redis 7, RabbitMQ 3.13), PostgreSQL migrations, idempotent development seed script, and the Express + TypeScript BFF (`services/bff` on port `4000`) with JWT auth, RBAC, protected PDF upload & page-aware extraction (`unpdf`), renewal/cancellation notice calculations, Redis-cached dashboard & deadline queries, human approval workflows, notifications, audit trail, and strict ClauseLens personal document ownership isolation.
+> - **Pending (Milestones 3–6):** Full AI ClauseLens analysis/Malayalam Q&A, MongoDB Change Streams CDC worker, RabbitMQ reminder consumer, Vite Module Federation web MFEs, Expo mobile app, and GitHub Actions CI.
 
-## Repository Structure
+## Quick Start (Backend & Infrastructure)
 
-```text
-clauseguard/
-├── apps/
-│   ├── web-shell/             # Vite + Module Federation host application
-│   ├── mfe-contract-vault/    # Web MFE: Enterprise contract upload, vault & search
-│   ├── mfe-review-approval/   # Web MFE: Clause checklists & Legal/Finance/Owner approvals
-│   ├── mfe-renewal-alerts/    # Web MFE: Renewals, 60/30/15-day notices & spend alerts
-│   ├── mfe-clauselens/        # Web MFE: Consumer ClauseLens subsection
-│   └── mobile/                # React Native + Expo cross-platform app
-├── services/
-│   ├── bff/                   # Node.js + Express + TypeScript REST BFF
-│   ├── cdc-worker/            # MongoDB Change Streams -> RabbitMQ CDC publisher
-│   └── event-worker/          # RabbitMQ consumer (PDF extraction, AI, reminders)
-├── packages/
-│   ├── domain/                # Shared TS domain models, RBAC roles & validation
-│   ├── api-client/            # Shared typed REST client
-│   └── ai-core/               # Provider-independent AI abstraction + Gemini adapter
-├── infra/
-│   └── scripts/               # Infrastructure health check & helper scripts
-└── docs/
-    ├── ARCHITECTURE.md
-    ├── IMPLEMENTATION_PLAN.md
-    └── EVALUATION_MATRIX.md
-```
-
-## Prerequisites
-
-- **Node.js** >= 22.x and **npm** >= 10.x
-- **Docker** & **Docker Compose** (resource limits tuned for a 16 GB RAM Windows 11 laptop; ~1.25 GB total cap across containers)
-
-## Quick Start (Infrastructure — Milestone 1)
-
-1. Copy `.env.example` to `.env` (no real secrets required for local infra defaults):
+1. Copy `.env.example` to `.env`:
    ```powershell
    Copy-Item .env.example .env
    ```
-2. Start local infrastructure (PostgreSQL, MongoDB replica set `rs0`, Redis, RabbitMQ):
+2. Install workspace dependencies:
+   ```powershell
+   npm install
+   ```
+3. Start local infrastructure and verify health:
    ```powershell
    npm run infra:up
-   ```
-   *(Uses `docker-compose up -d --wait` under the hood.)*
-3. Verify all services and MongoDB replica set `PRIMARY` status:
-   ```powershell
    npm run infra:health
    ```
-4. Stop infrastructure when done:
+4. Build shared packages, run PostgreSQL migrations, and seed development data:
    ```powershell
-   npm run infra:down
+   npm run bff:migrate
+   npm run bff:seed
    ```
+5. Start the REST BFF (port `4000`):
+   ```powershell
+   npm run bff:dev
+   ```
+6. Run typechecks and automated tests:
+   ```powershell
+   npm run typecheck
+   npm run test
+   ```
+
+## Development-Only Demo Accounts
+
+Created by `npm run bff:seed` (refuses to run when `NODE_ENV=production`). All demo accounts share the development-only password `DemoPassword123!`:
+
+| Email | Role | Scope |
+| --- | --- | --- |
+| `admin@acme-demo.local` | `ADMIN` | Acme Global Demo Corp (SEED) |
+| `legal@acme-demo.local` | `LEGAL_REVIEWER` | Acme Global Demo Corp (SEED) |
+| `finance@acme-demo.local` | `FINANCE_REVIEWER` | Acme Global Demo Corp (SEED) |
+| `owner.engineering@acme-demo.local` | `DEPARTMENT_OWNER` | Acme Global Demo Corp (SEED) |
+| `consumer@clauseguard-demo.local` | `CONSUMER` | Personal ClauseLens only |
+
+## PowerShell Verification Snippets
+
+```powershell
+# Health & readiness
+Invoke-RestMethod http://localhost:4000/health
+Invoke-RestMethod http://localhost:4000/ready
+
+# Login & query Redis-cached dashboard summary
+$login = Invoke-RestMethod -Method Post http://localhost:4000/api/v1/auth/login `
+  -ContentType "application/json" `
+  -Body '{"email":"admin@acme-demo.local","password":"DemoPassword123!"}'
+$headers = @{ Authorization = "Bearer $($login.token)" }
+Invoke-RestMethod http://localhost:4000/api/v1/dashboard/summary -Headers $headers
+Invoke-RestMethod "http://localhost:4000/api/v1/deadlines/upcoming?days=90" -Headers $headers
+```
 
 ## Documentation
 
 - [System Architecture Blueprint](docs/ARCHITECTURE.md)
+- [BFF REST API Contracts](docs/API_CONTRACTS.md)
 - [MVP Implementation Plan](docs/IMPLEMENTATION_PLAN.md)
 - [Hackathon Evaluation Matrix](docs/EVALUATION_MATRIX.md)
 - [Project Instructions & Safety Rules](AGENTS.md)

@@ -4,30 +4,18 @@ This plan prioritizes delivering a **working end-to-end hackathon MVP** today ac
 
 ---
 
-## Milestone 1: Architecture Foundation and Infrastructure *(Current)*
+## Milestone 1: Architecture Foundation and Infrastructure *(Completed)*
 - **Goal:** Establish monorepo, architecture/evaluation docs, Docker Compose local stack, reliable MongoDB replica set (`rs0`), and verified infrastructure health checks.
 - **Key Outputs:** `docs/ARCHITECTURE.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/EVALUATION_MATRIX.md`, npm workspaces skeleton, `docker-compose.yml`, `.env.example`, `README.md`, healthy running Postgres/MongoDB(`rs0`)/Redis/RabbitMQ.
 
-## Milestone 2: Shared Core Packages & Database Schemas
-- **Goal:** Implement shared TypeScript domain types, validation, API client, AI abstraction (`@google/genai` + deterministic safe fallback/mock for offline tests), and PostgreSQL + MongoDB schema/migrations + seed data.
+## Milestone 2: Shared Core Packages, Database Schemas, Auth & Enterprise Backend *(Completed)*
+- **Goal:** Implement shared packages (`domain`, `api-client`, `ai-core`), PostgreSQL schema & migrations, MongoDB collections & indexes, idempotent development seed script, and the functional Express + TypeScript REST BFF.
 - **Key Outputs:**
-  - `packages/domain`: Enterprise & ClauseLens models, RBAC roles (`LEGAL`, `FINANCE`, `DEPARTMENT_OWNER`, `CONSUMER`), Zod/runtime validators.
-  - `packages/ai-core`: Provider-independent `AiAnalyzer` interface, Gemini implementation, prompt-injection isolation, citation validation, English + Malayalam ClauseLens prompt templates.
-  - `packages/api-client`: Typed REST client shared by web MFEs and Expo mobile.
-  - `services/bff` DB bootstrap: PostgreSQL SQL migrations + idempotent seed script (clearly labeled demo org, vendors, contracts).
+  - `packages/domain`, `packages/api-client`, `packages/ai-core` (provider-independent AI interface).
+  - `services/bff`: PostgreSQL 10-table migrations (`001_init.sql`), MongoDB indexes, Redis caching with invalidation, RabbitMQ topic publishing, JWT + scrypt auth, RBAC + strict isolation, protected PDF upload/download & `unpdf` page extraction, vendor/contract/deadline/checklist/approval/dashboard/notification/audit endpoints, ClauseLens personal document ownership endpoints, Pino redaction, `/health`, `/ready`, `/metrics`, and automated unit + live integration tests.
 
-## Milestone 3: Dedicated BFF, Auth/RBAC & Enterprise Contract Core
-- **Goal:** Working REST BFF with JWT auth, RBAC, protected PDF upload/extraction (`unpdf`), PostgreSQL + MongoDB persistence, Redis caching, Pino logging, `/health`, and `/metrics`.
-- **Key Outputs:**
-  - Auth endpoints & middleware (`enterprise` vs `clauselens` tenant/ownership isolation).
-  - Enterprise endpoints: Vendors, Contract Vault upload & page-aware PDF extraction, Renewal & 60/30/15-day cancellation deadlines, Department approval workflow (`Legal`, `Finance`, `Department Owner`) + audit trail, Spend & dashboard analytics (Redis-cached).
-
-## Milestone 4: ClauseLens Pipeline, CDC Worker & RabbitMQ Event Worker
-- **Goal:** Complete ClauseLens consumer endpoints and wire asynchronous RabbitMQ + genuine MongoDB Change Streams CDC.
-- **Key Outputs:**
-  - ClauseLens endpoints: Personal document upload, plain-language + English/Malayalam clause analysis, what-if scenarios, pre-signing questions, grounded Q&A with clause/page citations.
-  - `services/cdc-worker`: Watches MongoDB `rs0` Change Streams on `extracted_documents` / `clause_analyses`, stores resume tokens, and publishes change events to RabbitMQ.
-  - `services/event-worker`: Consumes RabbitMQ jobs for async PDF/AI enrichment and 60/30/15-day renewal reminder generation + dashboard cache invalidation.
+## Milestone 3: ClauseLens AI Pipeline, CDC Worker & RabbitMQ Event Worker *(Next)*
+- **Goal:** Complete ClauseLens AI document analysis (English + Malayalam explanations, what-if scenarios, pre-signing questions, grounded Q&A), genuine MongoDB Change Streams CDC worker (`services/cdc-worker`), and RabbitMQ async event/reminder worker (`services/event-worker`).
 
 ## Milestone 5: Web Microfrontends (Vite + Module Federation) & Expo Mobile App
 - **Goal:** Deliver functional UI across the federated web workspace and the React Native + Expo mobile app, wired end-to-end to the BFF.

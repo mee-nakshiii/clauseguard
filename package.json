@@ -19,8 +19,18 @@
     "infra:logs": "docker-compose logs -f --tail=100",
     "infra:health": "node infra/scripts/healthcheck.mjs",
     "workspaces:list": "npm query .workspace",
-    "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present",
+    "build:packages": "npm run build --workspace=@clauseguard/domain --workspace=@clauseguard/api-client --workspace=@clauseguard/ai-core",
+    "build:bff": "npm run build:packages && npm run build --workspace=@clauseguard/bff",
+    "bff:dev": "npm run build:packages && npm run dev --workspace=@clauseguard/bff",
+    "bff:migrate": "npm run build:packages && npm run migrate --workspace=@clauseguard/bff",
+    "bff:seed": "npm run build:packages && npm run seed --workspace=@clauseguard/bff",
+    "typecheck": "npm run typecheck --workspace=@clauseguard/domain --workspace=@clauseguard/api-client --workspace=@clauseguard/ai-core --workspace=@clauseguard/bff",
+    "test": "npm run build:packages && npm run test --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9.3"
   }
 }

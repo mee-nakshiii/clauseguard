@@ -1,0 +1,88 @@
+import cors from 'cors';
+import express from 'express';
+import { rateLimit } from 'express-rate-limit';
+import helmet from 'helmet';
+import { pinoHttp } from 'pino-http';
+import { createAiProvider } from '@clauseguard/ai-core';
+import { config } from './config.js';
+import { errorHandler, notFoundHandler } from './errors.js';
+import { logger } from './logger.js';
+import { metrics } from './metrics.js';
+import { requestIdMiddleware } from './middleware/requestId.js';
+import { approvalRouter } from './routes/approval.routes.js';
+import { auditRouter } from './routes/audit.routes.js';
+import { authRouter } from './routes/auth.routes.js';
+import { checklistRouter } from './routes/checklist.routes.js';
+import { clauselensRouter } from './routes/clauselens.routes.js';
+import { contractRouter } from './routes/contract.routes.js';
+import { dashboardRouter } from './routes/dashboard.routes.js';
+import { deadlineRouter } from './routes/deadline.routes.js';
+import { healthRouter } from './routes/health.routes.js';
+import { notificationRouter } from './routes/notification.routes.js';
+import { vendorRouter } from './routes/vendor.routes.js';
+
+export function createApp() {
+  const app = express();
+
+  app.locals.aiProvider = createAiProvider({
+    provider: config.AI_PROVIDER,
+    apiKey: config.GEMINI_API_KEY,
+    model: config.GEMINI_MODEL,
+  });
+
+  app.use(requestIdMiddleware);
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: config.CORS_ORIGINS,
+      credentials: true,
+    })
+  );
+  app.use(express.json({ limit: '1mb' }));
+
+  app.use(
+    pinoHttp({
+      logger,
+      genReqId: (req) => (req as express.Request).requestId,
+      customLogLevel: (_req, res, err) => {
+        if (err || res.statusCode >= 500) return 'error';
+        if (res.statusCode >= 400) return 'warn';
+        return 'info';
+      },
+    })
+  );
+
+  app.use((_req, res, next) => {
+    res.on('finish', () => {
+      metrics.recordRequest(res.statusCode);
+    });
+    next();
+  });
+
+  app.use(
+    '/api',
+    rateLimit({
+      windowMs: 60_000,
+      max: 300,
+      standardHeaders: true,
+      legacyHeaders: false,
+    })
+  );
+
+  app.use(healthRouter);
+  app.use('/api/v1/auth', authRouter);
+  app.use('/api/v1/vendors', vendorRouter);
+  app.use('/api/v1/contracts', contractRouter);
+  app.use('/api/v1/deadlines', deadlineRouter);
+  app.use('/api/v1/checklists', checklistRouter);
+  app.use('/api/v1/approvals', approvalRouter);
+  app.use('/api/v1/dashboard', dashboardRouter);
+  app.use('/api/v1/notifications', notificationRouter);
+  app.use('/api/v1/audit-events', auditRouter);
+  app.use('/api/v1/clauselens', clauselensRouter);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}
