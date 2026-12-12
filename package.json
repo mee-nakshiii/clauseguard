@@ -1,0 +1,26 @@
+{
+  "name": "clauseguard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI-assisted vendor contract lifecycle management and accessible legal document understanding.",
+  "workspaces": [
+    "apps/*",
+    "services/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.0.0",
+    "npm": ">=10.0.0"
+  },
+  "scripts": {
+    "infra:up": "docker-compose up -d --wait",
+    "infra:down": "docker-compose down",
+    "infra:ps": "docker-compose ps -a",
+    "infra:logs": "docker-compose logs -f --tail=100",
+    "infra:health": "node infra/scripts/healthcheck.mjs",
+    "workspaces:list": "npm query .workspace",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present"
+  }
+}

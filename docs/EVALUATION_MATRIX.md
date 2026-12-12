@@ -1,0 +1,17 @@
+# ClauseGuard — Hackathon Evaluation Matrix
+
+Maps hackathon architecture and product requirements (from [AGENTS.md](../AGENTS.md)) to planned implementation components and concrete verification evidence.
+
+| # | Evaluation Criterion | Planned Implementation | Verification Evidence | Current Status |
+| --- | --- | --- | --- | --- |
+| 1 | **Primary Product: Enterprise CLM** | Vendor directory, contract PDF upload, metadata/clause extraction, 60/30/15-day deadlines, checklists, Legal/Finance/Owner approvals, spend analytics, audit trail | API integration tests + live walkthrough in `apps/web-shell` & `apps/mobile` | Planned (M2–M5) |
+| 2 | **Secondary Subsection: ClauseLens** | Isolated personal document upload, plain-language + Malayalam explanations, high-impact clause flags, what-if scenarios, pre-signing questions, grounded Q&A with page citations | Unit/integration tests for isolation & citation formatting + live ClauseLens MFE demo | Planned (M4–M5) |
+| 3 | **Cross-Platform Development** | `apps/mobile` using React Native + Expo (iOS, Android, Web) sharing `packages/domain` and `packages/api-client` | `expo export` / Expo web & mobile run + shared TypeScript build | Scaffolded (M1); Planned (M5) |
+| 4 | **True Microfrontend Architecture** | `apps/web-shell` host + 4 independently built Vite + `@module-federation/vite` remotes (`contract-vault`, `review-approval`, `renewal-alerts`, `clauselens`) | Separate `vite.config.ts`, `remoteEntry.js` / `mf-manifest.json` per remote, independent dev/preview ports | Scaffolded (M1); Planned (M5) |
+| 5 | **Dedicated REST BFF** | `services/bff` (Node.js + Express + TypeScript) aggregating Postgres, MongoDB, Redis, RabbitMQ, AI, and storage | OpenAPI/API contract doc + `curl`/Supertest integration suite | Scaffolded (M1); Planned (M3–M4) |
+| 6 | **SQL + NoSQL Persistence** | PostgreSQL 16 (relational core, RBAC, workflows, deadlines, audit) + MongoDB 7 replica set (extracted pages, clauses, analyses) | Running Docker services + schema/migration scripts + query tests | **Infra Running & Healthy (M1)**; Schemas Planned (M2) |
+| 7 | **Caching** | Redis 7 caching upcoming renewals and dashboard/spend metrics with TTL & event-driven invalidation | Redis container healthy + cache hit/miss & invalidation tests | **Infra Running & Healthy (M1)**; Logic Planned (M3) |
+| 8 | **Distributed Messaging & Genuine CDC** | RabbitMQ 3.13 for async jobs/notifications + `services/cdc-worker` reading MongoDB Change Streams (`rs0` oplog) and publishing to RabbitMQ | `rs.status()` showing `PRIMARY`, Change Streams test + RabbitMQ queue metrics | **Infra & `rs0` Running (M1)**; Workers Planned (M4) |
+| 9 | **Security, RBAC & AI Safety** | JWT auth, RBAC, strict tenant & personal-vs-enterprise ownership enforcement, protected PDF storage, prompt-injection delimiters, non-authoritative AI disclaimers | Negative authorization tests (401/403 cross-tenant & role bypass checks) + AI guardrail tests | Planned (M2–M4) |
+| 10 | **Observability & Quality/Security CI** | Pino structured logs (redacted), `/health` & `/metrics`, GitHub Actions (`tsc`, lint, tests, `npm audit`) | Healthcheck script output, `/health` JSON, CI workflow run | Infra Health Checks (M1); App/CI Planned (M3, M6) |
+| 11 | **Deployment Scaling & Legacy Java Integration** | Dedicated architecture design docs (honestly labeled as documented architecture, not simulated as live Java servers) | `docs/DEPLOYMENT_SCALING.md` & `docs/LEGACY_JAVA_INTEGRATION.md` | Planned (M6) |
