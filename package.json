@@ -29,12 +29,16 @@
     "worker:dev": "npm run dev --workspace=@clauseguard/event-worker",
     "reminders:trigger": "npm run reminders:trigger --workspace=@clauseguard/event-worker",
     "demo:pdfs": "node infra/scripts/generate-demo-pdfs.mjs",
-    "typecheck": "npm run typecheck --workspace=@clauseguard/domain --workspace=@clauseguard/api-client --workspace=@clauseguard/ai-core --workspace=@clauseguard/bff --workspace=@clauseguard/cdc-worker --workspace=@clauseguard/event-worker",
+    "web:build": "npm run build:packages && npm run build --workspace=@clauseguard/web-shell --workspace=@clauseguard/mfe-contract-vault --workspace=@clauseguard/mfe-review-approval --workspace=@clauseguard/mfe-renewal-alerts --workspace=@clauseguard/mfe-clauselens",
+    "web:dev": "npm run build:packages && concurrently -n SHELL,VAULT,REVIEW,RENEWAL,LENS -c cyan,blue,magenta,yellow,green \"npm run dev --workspace=@clauseguard/web-shell\" \"npm run dev --workspace=@clauseguard/mfe-contract-vault\" \"npm run dev --workspace=@clauseguard/mfe-review-approval\" \"npm run dev --workspace=@clauseguard/mfe-renewal-alerts\" \"npm run dev --workspace=@clauseguard/mfe-clauselens\"",
+    "web:preview": "concurrently -n SHELL,VAULT,REVIEW,RENEWAL,LENS -c cyan,blue,magenta,yellow,green \"npm run preview --workspace=@clauseguard/web-shell\" \"npm run preview --workspace=@clauseguard/mfe-contract-vault\" \"npm run preview --workspace=@clauseguard/mfe-review-approval\" \"npm run preview --workspace=@clauseguard/mfe-renewal-alerts\" \"npm run preview --workspace=@clauseguard/mfe-clauselens\"",
+    "typecheck": "npm run typecheck --workspace=@clauseguard/domain --workspace=@clauseguard/api-client --workspace=@clauseguard/ai-core --workspace=@clauseguard/bff --workspace=@clauseguard/cdc-worker --workspace=@clauseguard/event-worker --workspace=@clauseguard/web-shell --workspace=@clauseguard/mfe-contract-vault --workspace=@clauseguard/mfe-review-approval --workspace=@clauseguard/mfe-renewal-alerts --workspace=@clauseguard/mfe-clauselens",
     "test": "npm run build:packages && npm run test --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
+    "concurrently": "^10.1.0",
     "tsx": "^4.23.15",
     "typescript": "~5.9.3"
   }

@@ -17,7 +17,11 @@ This plan prioritizes delivering a **working end-to-end hackathon MVP** today ac
 ## Milestone 3: AI Document Intelligence, ClauseLens Backend, CDC & Event Workers *(Completed)*
 - **Goal:** Complete live Gemini AI (`gemini-3.5-flash-lite`) integration behind `@clauseguard/ai-core`, grounded Enterprise & ClauseLens (English + Malayalam + Q&A) endpoints, genuine MongoDB Change Streams CDC worker (`services/cdc-worker`), RabbitMQ consumer + 60/30/15-day reminder worker (`services/event-worker`), and 3 fictional demo PDFs (`demo/pdfs/`).
 
-## Milestone 4: Web Microfrontends (Vite + Module Federation) & Expo Mobile App *(Next)*
+## Milestone 4A: Web Microfrontends (Vite + Module Federation) *(Completed)*
+- **Goal:** Deliver functional enterprise and ClauseLens web experiences via `apps/web-shell` (`:5173`) and 4 independently built Vite Module Federation remotes (`mfe-contract-vault` `:5174`, `mfe-review-approval` `:5175`, `mfe-renewal-alerts` `:5176`, `mfe-clauselens` `:5177`).
+
+## Milestone 4B: React Native + Expo Mobile Application *(Next)*
+- **Goal:** Implement `apps/mobile` sharing `@clauseguard/domain` and `@clauseguard/api-client`.
 
 ## Milestone 5: Web Microfrontends (Vite + Module Federation) & Expo Mobile App
 - **Goal:** Deliver functional UI across the federated web workspace and the React Native + Expo mobile app, wired end-to-end to the BFF.

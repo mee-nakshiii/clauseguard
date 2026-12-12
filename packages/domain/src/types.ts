@@ -189,6 +189,113 @@ export interface ClauseLensDocumentSummary {
   createdAt: string;
 }
 
+export interface ReviewComment {
+  id: string;
+  contractId: string;
+  authorUserId: string;
+  authorRole: string;
+  pageNumber: number | null;
+  clauseRef: string | null;
+  comment: string;
+  createdAt: string;
+}
+
+export interface EnterpriseAnalysisDto {
+  provider: string;
+  model: string;
+  analysisOrigin: 'LIVE_AI' | 'FALLBACK_DETERMINISTIC';
+  isLiveAi: boolean;
+  generatedAt: string;
+  summary: string;
+  suggestedMetadata: {
+    vendorName: string | null;
+    contractTitle: string | null;
+    startDate: string | null;
+    expiryDate: string | null;
+    autoRenew: boolean | null;
+    noticePeriodDays: number | null;
+    paymentTerms: string | null;
+    currency: string | null;
+    contractValue: number | null;
+    requiresHumanConfirmation: true;
+  };
+  findings: Array<{
+    category: string;
+    title: string;
+    severity: 'HIGH' | 'MEDIUM' | 'LOW';
+    explanation: string;
+    pageNumber: number;
+    excerpt: string;
+    citationVerified: boolean;
+    citationWarning: string | null;
+    uncertaintyNote: string | null;
+  }>;
+  missingOrAmbiguousClauses: string[];
+  suggestedChecklistItems: Array<{
+    clauseCategory: string;
+    title: string;
+    assignedRole: ReviewerRole;
+    reason: string;
+  }>;
+  disclaimer: string;
+}
+
+export interface ClauseLensAnalysisDto {
+  provider: string;
+  model: string;
+  analysisOrigin: 'LIVE_AI' | 'FALLBACK_DETERMINISTIC';
+  isLiveAi: boolean;
+  language: 'en' | 'ml';
+  generatedAt: string;
+  mustKnowSummary: string;
+  beforeYouSignChecklist: string[];
+  clauses: Array<{
+    clauseTitle: string;
+    originalText: string;
+    pageNumber: number;
+    citationVerified: boolean;
+    citationWarning: string | null;
+    plainLanguageExplanation: string;
+    impactLevel: 'HIGH' | 'MEDIUM' | 'LOW';
+    whyItMatters: string;
+    relatableExample: string;
+    whatIfScenario: string;
+    obligations: string[];
+    questionsToAsk: string[];
+    uncertaintyOrLimitations: string;
+  }>;
+  disclaimer: string;
+}
+
+export interface ClauseLensQaDto {
+  provider: string;
+  model: string;
+  analysisOrigin: 'LIVE_AI' | 'FALLBACK_DETERMINISTIC';
+  isLiveAi: boolean;
+  language: 'en' | 'ml';
+  generatedAt: string;
+  question: string;
+  answer: string;
+  citations: Array<{
+    pageNumber: number;
+    excerpt: string;
+    citationVerified: boolean;
+    citationWarning: string | null;
+  }>;
+  uncertaintyNote: string;
+  disclaimer: string;
+}
+
+export interface MfeMountProps {
+  token: string;
+  user: AuthUser;
+  organizationId: string | null;
+  bffBaseUrl: string;
+  selectedContractId?: string | null;
+  onUnauthorized: () => void;
+  onNavigate: (view: string, params?: { contractId?: string }) => void;
+}
+
 export interface ApiErrorPayload {
   error: {
     code: string;

@@ -120,3 +120,9 @@ export const AskClauseLensSchema = z.object({
 export const EnterpriseAnalysisRequestSchema = z.object({
   createSuggestedChecklists: z.boolean().default(false),
 });
+
+export const CreateReviewCommentSchema = z.object({
+  pageNumber: z.number().int().min(1).max(1000).optional().nullable(),
+  clauseRef: z.string().trim().max(120).optional().nullable(),
+  comment: z.string().trim().min(2).max(2000),
+});

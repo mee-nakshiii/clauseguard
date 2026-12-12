@@ -2,19 +2,33 @@
 
 AI-assisted vendor contract lifecycle management (**Enterprise Contract Management**, primary workspace) and accessible legal document understanding (**ClauseLens — Understand Before You Sign**, consumer-facing subsection).
 
-> **Current Status (Milestone 3 Implemented):**
+> **Current Status (Milestone 4A Implemented):**
 > - **Implemented:**
->   - Monorepo shared packages (`@clauseguard/domain`, `@clauseguard/api-client`, `@clauseguard/ai-core` with live Gemini `@google/genai` integration + structured schemas + citation verification + deterministic fallback when unconfigured).
+>   - Monorepo shared packages (`@clauseguard/domain`, `@clauseguard/api-client`, `@clauseguard/ai-core`).
 >   - Docker Compose infrastructure (PostgreSQL 16, MongoDB 7 replica set `rs0`, Redis 7, RabbitMQ 3.13).
->   - Dedicated Express + TypeScript REST BFF (`services/bff` on port `4000`) covering auth/RBAC, enterprise vendor/contract/deadline/checklist/approval/dashboard/notification/audit APIs, Enterprise AI contract analysis, and ClauseLens personal PDF upload, English/Malayalam plain-language analysis, and grounded Q&A.
->   - Genuine MongoDB Change Streams CDC worker (`services/cdc-worker`) watching `rs0` and publishing metadata-only change events to RabbitMQ with resume-token persistence.
->   - RabbitMQ async event & 60/30/15-day reminder worker (`services/event-worker`) with PostgreSQL idempotency (`processed_events`), duplicate-safe reminder notifications (`dedup_key`), overdue/missed-window handling, and a dev-only immediate reminder trigger command.
+>   - Dedicated Express + TypeScript REST BFF (`services/bff` on port `4000`), MongoDB Change Streams CDC worker (`services/cdc-worker`), and RabbitMQ async event/reminder worker (`services/event-worker`).
+>   - Genuine Vite + `@module-federation/vite` Web Application (`apps/web-shell` on `:5173`) dynamically loading 4 independently built remote microfrontends:
+>     - `apps/mfe-contract-vault` (`:5174/remoteEntry.js`)
+>     - `apps/mfe-review-approval` (`:5175/remoteEntry.js`)
+>     - `apps/mfe-renewal-alerts` (`:5176/remoteEntry.js`)
+>     - `apps/mfe-clauselens` (`:5177/remoteEntry.js`)
 >   - Three fictional multi-page demo PDFs in `demo/pdfs/`.
-> - **Pending (Milestones 4–5):** Vite + Module Federation web UIs (`apps/web-shell` + 4 remotes), Expo mobile app (`apps/mobile`), GitHub Actions CI, and separate scaling/legacy Java architecture design docs.
+> - **Pending (Milestones 4B–5):** React Native + Expo mobile app (`apps/mobile`), GitHub Actions CI, and separate deployment scaling / legacy Java API integration docs.
 
-## Quick Start (Backend, Workers & Infrastructure)
+## Ports
 
-1. Copy `.env.example` to `.env` (and optionally set `GEMINI_API_KEY` for live Gemini AI; default verified model is `gemini-3.5-flash-lite`):
+| Service / App | Port | URL |
+| --- | --- | --- |
+| `apps/web-shell` (Host Shell) | `5173` | `http://localhost:5173` |
+| `apps/mfe-contract-vault` (MFE Remote) | `5174` | `http://localhost:5174/remoteEntry.js` |
+| `apps/mfe-review-approval` (MFE Remote) | `5175` | `http://localhost:5175/remoteEntry.js` |
+| `apps/mfe-renewal-alerts` (MFE Remote) | `5176` | `http://localhost:5176/remoteEntry.js` |
+| `apps/mfe-clauselens` (MFE Remote) | `5177` | `http://localhost:5177/remoteEntry.js` |
+| `services/bff` (REST BFF) | `4000` | `http://localhost:4000` |
+
+## Quick Start (Full Web Stack + Backend)
+
+1. Copy `.env.example` to `.env` (optional `GEMINI_API_KEY` for live Gemini AI; verified model: `gemini-3.5-flash-lite`):
    ```powershell
    Copy-Item .env.example .env
    ```
@@ -27,34 +41,40 @@ AI-assisted vendor contract lifecycle management (**Enterprise Contract Manageme
    npm run infra:up
    npm run infra:health
    ```
-4. Build shared packages/services, run PostgreSQL migrations, and seed development data:
+4. Build services, run PostgreSQL migrations, and seed development data:
    ```powershell
    npm run build:services
    npm run bff:migrate
    npm run bff:seed
    ```
-5. Start the REST BFF (port `4000`), CDC worker, and Event/Reminder worker (in separate terminals):
+5. Start the REST BFF (port `4000`) and optional workers (in separate terminals):
    ```powershell
    npm run bff:dev
    npm run cdc:dev
    npm run worker:dev
    ```
-6. Trigger 60/30/15-day renewal reminders immediately (development-only demonstration):
+6. Start the web shell and all four federated microfrontends together:
    ```powershell
-   npm run reminders:trigger
+   # Development mode (HMR across shell + 4 remotes):
+   npm run web:dev
+
+   # Or production preview mode (builds first if needed):
+   npm run web:build
+   npm run web:preview
    ```
-7. Run typechecks and all automated unit + integration tests:
+7. Open `http://localhost:5173` in your browser.
+8. Run typechecks and automated tests:
    ```powershell
    npm run typecheck
    npm run test
    ```
 
-## Demo Documents
+## Demo Documents (`demo/pdfs/`)
 
-Generated via `npm run demo:pdfs` under `demo/pdfs/` (fictional, page-numbered PDFs compatible with `unpdf`):
-- `demo/pdfs/01-northwind-software-vendor-agreement.pdf` (auto-renewal & 45-day cancellation notice)
-- `demo/pdfs/02-contoso-cloud-services-agreement.pdf` (liability cap, data privacy & SLA review)
-- `demo/pdfs/03-kaveri-demo-bank-loan-agreement.pdf` (collateral lien, interest reset & consumer fees for ClauseLens)
+Generated via `npm run demo:pdfs`:
+- `demo/pdfs/01-northwind-software-vendor-agreement.pdf`
+- `demo/pdfs/02-contoso-cloud-services-agreement.pdf`
+- `demo/pdfs/03-kaveri-demo-bank-loan-agreement.pdf`
 
 ## Development-Only Demo Accounts
 

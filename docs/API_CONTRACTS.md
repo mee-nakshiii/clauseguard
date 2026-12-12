@@ -56,6 +56,8 @@ Enterprise endpoints additionally require organization membership (`x-organizati
 - `PATCH /api/v1/checklists/:checklistId` — Update checklist review status & notes
 - `GET /api/v1/contracts/:id/approvals` — List approval requests for contract
 - `POST /api/v1/contracts/:id/approvals` — Request human department approval & notify reviewers
+- `GET /api/v1/contracts/:id/comments` — List persisted MongoDB `review_data` comments for contract
+- `POST /api/v1/contracts/:id/comments` — Add human review comment (`comment`, optional `pageNumber`, `clauseRef`) and record audit event
 - `GET /api/v1/approvals/pending` — List pending organization approvals
 - `POST /api/v1/approvals/:approvalId/decision` — Record human `APPROVED` / `REJECTED` decision; strictly requires matching `requiredRole`
 

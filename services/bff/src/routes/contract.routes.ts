@@ -10,6 +10,7 @@ import {
   CreateApprovalRequestSchema,
   CreateChecklistItemSchema,
   CreateContractSchema,
+  CreateReviewCommentSchema,
   EnterpriseAnalysisRequestSchema,
   UpdateContractSchema,
   calculateAnnualizedValue,
@@ -18,6 +19,7 @@ import {
 import {
   getClauseAnalysesCollection,
   getExtractedDocumentsCollection,
+  getReviewDataCollection,
 } from '../db/mongo/client.js';
 import { pool } from '../db/postgres/pool.js';
 import { publishEvent } from '../db/rabbitmq/client.js';
@@ -638,6 +640,94 @@ contractRouter.get('/:id/analysis', async (req, res) => {
     contractId: id,
     createdAt: record.createdAt,
     analysis: record.analysis,
+  });
+});
+
+contractRouter.get('/:id/comments', async (req, res) => {
+  const { id } = UuidParamSchema.parse(req.params);
+  const orgId = req.enterprise!.organizationId;
+
+  const contractExists = await pool.query(
+    'SELECT id FROM contracts WHERE id = $1 AND organization_id = $2',
+    [id, orgId]
+  );
+  if (!contractExists.rows[0]) {
+    throw new AppError(404, 'CONTRACT_NOT_FOUND', 'Contract not found in this organization.');
+  }
+
+  const comments = await getReviewDataCollection()
+    .find({ organizationId: orgId, contractId: id, workspaceScope: 'ENTERPRISE' })
+    .sort({ createdAt: -1 })
+    .limit(100)
+    .toArray();
+
+  res.json({
+    comments: comments.map((c) => ({
+      id: c._id,
+      contractId: c.contractId,
+      authorUserId: c.authorUserId,
+      authorRole: c.authorRole,
+      pageNumber: c.pageNumber,
+      clauseRef: c.clauseRef,
+      comment: c.comment,
+      createdAt: c.createdAt,
+    })),
+  });
+});
+
+contractRouter.post('/:id/comments', validateBody(CreateReviewCommentSchema), async (req, res) => {
+  const { id } = UuidParamSchema.parse(req.params);
+  const orgId = req.enterprise!.organizationId;
+  const userId = req.authUser!.id;
+  const body = req.body as z.infer<typeof CreateReviewCommentSchema>;
+
+  const contractExists = await pool.query(
+    'SELECT id FROM contracts WHERE id = $1 AND organization_id = $2',
+    [id, orgId]
+  );
+  if (!contractExists.rows[0]) {
+    throw new AppError(404, 'CONTRACT_NOT_FOUND', 'Contract not found in this organization.');
+  }
+
+  const commentId = crypto.randomUUID();
+  const nowIso = new Date().toISOString();
+  await getReviewDataCollection().insertOne({
+    _id: commentId,
+    workspaceScope: 'ENTERPRISE',
+    organizationId: orgId,
+    contractId: id,
+    documentId: null,
+    authorUserId: userId,
+    authorRole: req.enterprise!.role,
+    pageNumber: body.pageNumber ?? null,
+    clauseRef: body.clauseRef ?? null,
+    comment: body.comment,
+    createdAt: nowIso,
+  });
+
+  await recordAuditEvent({
+    organizationId: orgId,
+    actorUserId: userId,
+    actorRole: req.enterprise!.role,
+    workspaceScope: 'ENTERPRISE',
+    entityType: 'review_comment',
+    entityId: commentId,
+    action: 'CONTRACT_REVIEW_COMMENT_ADDED',
+    metadata: { contractId: id, pageNumber: body.pageNumber ?? null },
+    requestId: req.requestId,
+  });
+
+  res.status(201).json({
+    comment: {
+      id: commentId,
+      contractId: id,
+      authorUserId: userId,
+      authorRole: req.enterprise!.role,
+      pageNumber: body.pageNumber ?? null,
+      clauseRef: body.clauseRef ?? null,
+      comment: body.comment,
+      createdAt: nowIso,
+    },
   });
 });
 
