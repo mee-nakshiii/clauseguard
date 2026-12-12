@@ -237,8 +237,8 @@ export const ReviewApprovalApp: React.FC<MfeMountProps> = ({
         <div>
           <h1 className="cg-page-title">Review & Approval Workflows</h1>
           <p className="cg-page-subtitle">
-            Human-only department approval gates (Legal, Finance, Department Owner) and clause checklists.
-            Your role: <span className="cg-badge cg-badge-navy">{activeRole}</span>
+            Human-only department approval gates and clause review checklists. Signed in as{' '}
+            <strong>{activeRole.replace(/_/g, ' ')}</strong>.
           </p>
         </div>
         {selectedContract && (

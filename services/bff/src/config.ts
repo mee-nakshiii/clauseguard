@@ -51,6 +51,7 @@ const EnvSchema = z.object({
   AI_PROVIDER: z.string().default('gemini'),
   GEMINI_API_KEY: z.string().optional().default(''),
   GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
+  GEMINI_FALLBACK_MODELS: z.string().default('gemini-3.1-flash-lite,gemini-3.5-flash'),
 });
 
 const parsed = EnvSchema.safeParse(process.env);

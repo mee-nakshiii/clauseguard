@@ -1,0 +1,10 @@
+{
+  "latestErrorEvent": {
+    "code": "TYPE-001",
+    "message": "Failed to generate type declaration. Execute the below cmd to reproduce and fix the error. #TYPE-001\nargs: {\"cmd\":\"\\\"C:\\\\\\\\Program Files\\\\\\\\nodejs\\\\\\\\node.exe\\\" C:\\\\Users\\\\LENOVO\\\\Projects\\\\clauseguard\\\\node_modules\\\\typescript\\\\bin\\\\tsc --project C:\\\\Users\\\\LENOVO\\\\Projects\\\\clauseguard\\\\apps\\\\mfe-contract-vault\\\\node_modules\\\\.federation\\\\tsconfig.a03dba6eb6e2a3ff4a0bd2a6445f5c76.json\"}\nView the docs to see how to solve: https://module-federation.io/guide/troubleshooting/type#type-001",
+    "args": {
+      "cmd": "\"C:\\\\Program Files\\\\nodejs\\\\node.exe\" C:\\Users\\LENOVO\\Projects\\clauseguard\\node_modules\\typescript\\bin\\tsc --project C:\\Users\\LENOVO\\Projects\\clauseguard\\apps\\mfe-contract-vault\\node_modules\\.federation\\tsconfig.a03dba6eb6e2a3ff4a0bd2a6445f5c76.json"
+    },
+    "timestamp": 1797070111142
+  }
+}

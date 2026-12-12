@@ -28,6 +28,9 @@ export function createApp() {
     provider: config.AI_PROVIDER,
     apiKey: config.GEMINI_API_KEY,
     model: config.GEMINI_MODEL,
+    fallbackModels: config.GEMINI_FALLBACK_MODELS.split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
   });
 
   app.use(requestIdMiddleware);

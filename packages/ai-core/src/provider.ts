@@ -217,21 +217,89 @@ const CLAUSELENS_QA_GEMINI_SCHEMA = {
   required: ['answer', 'citations', 'uncertaintyNote'],
 };
 
-function isRetryableError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+function classifyGeminiError(err: unknown): AiProviderError {
+  if (err instanceof AiProviderError) return err;
+  const raw = err instanceof Error ? err.message : String(err);
+  const lower = raw.toLowerCase();
+
   if (
-    msg.includes('429') ||
-    msg.includes('503') ||
-    msg.includes('500') ||
-    msg.includes('timeout') ||
-    msg.includes('aborted') ||
-    msg.includes('econnreset') ||
-    msg.includes('unavailable')
+    lower.includes('api_key_invalid') ||
+    lower.includes('api key not valid') ||
+    lower.includes('permission_denied') ||
+    lower.includes('401') ||
+    lower.includes('403') ||
+    lower.includes('unauthenticated')
   ) {
-    return true;
+    return new AiProviderError(
+      'AI_INVALID_CREDENTIALS',
+      'AI service authentication failed. Please check the configured Gemini API key.',
+      false,
+      502
+    );
   }
-  return false;
+
+  if (
+    lower.includes('429') ||
+    lower.includes('resource_exhausted') ||
+    lower.includes('quota') ||
+    lower.includes('rate limit')
+  ) {
+    return new AiProviderError(
+      'AI_QUOTA_EXCEEDED',
+      'AI request rate limit or quota was exceeded. Please wait briefly and retry.',
+      true,
+      429
+    );
+  }
+
+  if (
+    lower.includes('503') ||
+    lower.includes('unavailable') ||
+    lower.includes('high demand') ||
+    lower.includes('overloaded') ||
+    lower.includes('500') ||
+    lower.includes('internal')
+  ) {
+    return new AiProviderError(
+      'AI_SERVICE_UNAVAILABLE',
+      'The AI service is temporarily experiencing high demand. Please retry in a few moments.',
+      true,
+      503
+    );
+  }
+
+  if (lower.includes('404') || lower.includes('not_found')) {
+    return new AiProviderError(
+      'AI_MODEL_UNAVAILABLE',
+      'The requested AI model is currently unavailable on this API.',
+      true,
+      502
+    );
+  }
+
+  if (
+    lower.includes('timeout') ||
+    lower.includes('aborted') ||
+    lower.includes('econnreset') ||
+    lower.includes('etimedout')
+  ) {
+    return new AiProviderError(
+      'AI_TIMEOUT',
+      'The AI analysis request timed out. Please retry.',
+      true,
+      504
+    );
+  }
+
+  return new AiProviderError(
+    'AI_CALL_FAILED',
+    'AI analysis could not be completed due to an unexpected provider error. Please retry.',
+    false,
+    502
+  );
 }
+
+export { classifyGeminiError };
 
 export class FallbackAiProvider implements AiProvider {
   readonly name = 'deterministic-fallback';
@@ -380,10 +448,14 @@ export class GeminiAiProvider implements AiProvider {
   private client: GoogleGenAI | null = null;
   private readonly timeoutMs: number;
   private readonly maxRetries: number;
+  private readonly modelsToTry: string[];
 
   constructor(private readonly config: AiProviderConfig) {
     this.timeoutMs = config.timeoutMs ?? 45_000;
     this.maxRetries = config.maxRetries ?? 2;
+    this.modelsToTry = Array.from(
+      new Set([config.model, ...(config.fallbackModels ?? [])].map((m) => m.trim()).filter(Boolean))
+    );
   }
 
   isConfigured(): boolean {
@@ -434,62 +506,74 @@ export class GeminiAiProvider implements AiProvider {
     prompt: string,
     responseSchema: Record<string, unknown>,
     zodSchema: z.ZodType<T>
-  ): Promise<T> {
+  ): Promise<{ data: T; usedModel: string }> {
     const client = this.getClient();
-    let lastError: unknown;
+    let lastError: AiProviderError | null = null;
 
-    for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
-      try {
-        const response = await client.models.generateContent({
-          model: this.config.model,
-          contents: prompt,
-          config: {
-            responseMimeType: 'application/json',
-            responseSchema,
-            temperature: 0.2,
-            abortSignal: AbortSignal.timeout(this.timeoutMs),
-          },
-        });
+    for (const modelName of this.modelsToTry) {
+      for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
+        try {
+          const response = await client.models.generateContent({
+            model: modelName,
+            contents: prompt,
+            config: {
+              responseMimeType: 'application/json',
+              responseSchema,
+              temperature: 0.2,
+              abortSignal: AbortSignal.timeout(this.timeoutMs),
+            },
+          });
 
-        const rawText = response.text;
-        if (!rawText) {
-          throw new AiProviderError('EMPTY_AI_RESPONSE', 'Gemini returned an empty response.', true);
-        }
+          const rawText = response.text;
+          if (!rawText) {
+            throw new AiProviderError(
+              'EMPTY_AI_RESPONSE',
+              'AI service returned an empty response. Please retry.',
+              true,
+              502
+            );
+          }
 
-        const parsedJson = JSON.parse(rawText) as unknown;
-        const validated = zodSchema.safeParse(parsedJson);
-        if (!validated.success) {
-          throw new AiProviderError(
-            'INVALID_AI_SCHEMA',
-            `Gemini response did not match the required structured schema: ${validated.error.issues[0]?.message || 'unknown'}`,
-            true
-          );
+          const parsedJson = JSON.parse(rawText) as unknown;
+          const validated = zodSchema.safeParse(parsedJson);
+          if (!validated.success) {
+            throw new AiProviderError(
+              'INVALID_AI_SCHEMA',
+              'AI response did not match the expected structured schema. Please retry.',
+              true,
+              502
+            );
+          }
+          return { data: validated.data, usedModel: modelName };
+        } catch (err) {
+          const classified =
+            err instanceof SyntaxError
+              ? new AiProviderError(
+                  'INVALID_AI_JSON',
+                  'AI response was malformed JSON. Please retry.',
+                  true,
+                  502
+                )
+              : classifyGeminiError(err);
+
+          lastError = classified;
+          if (classified.code === 'AI_INVALID_CREDENTIALS') {
+            throw classified;
+          }
+          if (!classified.retryable) {
+            break;
+          }
+          if (attempt < this.maxRetries) {
+            const backoffMs = Math.min(4000, 600 * 2 ** attempt) + Math.floor(Math.random() * 200);
+            await new Promise((r) => setTimeout(r, backoffMs));
+          }
         }
-        return validated.data;
-      } catch (err) {
-        lastError = err;
-        const retryable =
-          (err instanceof AiProviderError && err.retryable) ||
-          err instanceof SyntaxError ||
-          isRetryableError(err);
-        if (!retryable || attempt === this.maxRetries) {
-          if (err instanceof AiProviderError) throw err;
-          throw new AiProviderError(
-            'GEMINI_CALL_FAILED',
-            err instanceof Error ? err.message : 'Gemini API request failed',
-            retryable,
-            502
-          );
-        }
-        await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
       }
     }
 
-    throw new AiProviderError(
-      'GEMINI_CALL_FAILED',
-      lastError instanceof Error ? lastError.message : 'Gemini API call failed',
-      false,
-      502
+    throw (
+      lastError ??
+      new AiProviderError('AI_CALL_FAILED', 'AI analysis request failed. Please retry.', false, 502)
     );
   }
 
@@ -504,7 +588,7 @@ export class GeminiAiProvider implements AiProvider {
       buildUntrustedDocumentBlock(pages),
     ].join('\n\n');
 
-    const raw = await this.generateStructuredJson(
+    const { data: raw, usedModel } = await this.generateStructuredJson(
       prompt,
       ENTERPRISE_GEMINI_SCHEMA,
       EnterpriseRawSchema
@@ -512,7 +596,7 @@ export class GeminiAiProvider implements AiProvider {
 
     return {
       provider: this.name,
-      model: this.config.model,
+      model: usedModel,
       analysisOrigin: 'LIVE_AI',
       isLiveAi: true,
       generatedAt: new Date().toISOString(),
@@ -565,7 +649,7 @@ export class GeminiAiProvider implements AiProvider {
       buildUntrustedDocumentBlock(pages),
     ].join('\n\n');
 
-    const raw = await this.generateStructuredJson(
+    const { data: raw, usedModel } = await this.generateStructuredJson(
       prompt,
       CLAUSELENS_GEMINI_SCHEMA,
       ClauseLensRawSchema
@@ -573,7 +657,7 @@ export class GeminiAiProvider implements AiProvider {
 
     return {
       provider: this.name,
-      model: this.config.model,
+      model: usedModel,
       analysisOrigin: 'LIVE_AI',
       isLiveAi: true,
       language,
@@ -610,7 +694,7 @@ export class GeminiAiProvider implements AiProvider {
       buildUntrustedDocumentBlock(pages),
     ].join('\n\n');
 
-    const raw = await this.generateStructuredJson(
+    const { data: raw, usedModel } = await this.generateStructuredJson(
       prompt,
       CLAUSELENS_QA_GEMINI_SCHEMA,
       ClauseLensQaRawSchema
@@ -618,7 +702,7 @@ export class GeminiAiProvider implements AiProvider {
 
     return {
       provider: this.name,
-      model: this.config.model,
+      model: usedModel,
       analysisOrigin: 'LIVE_AI',
       isLiveAi: true,
       language,

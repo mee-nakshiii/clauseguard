@@ -2,17 +2,17 @@
 
 AI-assisted vendor contract lifecycle management (**Enterprise Contract Management**, primary workspace) and accessible legal document understanding (**ClauseLens — Understand Before You Sign**, consumer-facing subsection).
 
-> **Current Status (Milestone 4A Implemented):**
+> **Current Status (Milestone 4A.1 Implemented & Browser-Verified):**
 > - **Implemented:**
->   - Monorepo shared packages (`@clauseguard/domain`, `@clauseguard/api-client`, `@clauseguard/ai-core`).
+>   - Monorepo shared packages (`@clauseguard/domain`, `@clauseguard/api-client`, `@clauseguard/ai-core` with bounded retries and verified Gemini fallback chain `gemini-3.5-flash-lite` -> `gemini-3.1-flash-lite`, `gemini-3.5-flash`).
 >   - Docker Compose infrastructure (PostgreSQL 16, MongoDB 7 replica set `rs0`, Redis 7, RabbitMQ 3.13).
 >   - Dedicated Express + TypeScript REST BFF (`services/bff` on port `4000`), MongoDB Change Streams CDC worker (`services/cdc-worker`), and RabbitMQ async event/reminder worker (`services/event-worker`).
 >   - Genuine Vite + `@module-federation/vite` Web Application (`apps/web-shell` on `:5173`) dynamically loading 4 independently built remote microfrontends:
->     - `apps/mfe-contract-vault` (`:5174/remoteEntry.js`)
->     - `apps/mfe-review-approval` (`:5175/remoteEntry.js`)
->     - `apps/mfe-renewal-alerts` (`:5176/remoteEntry.js`)
->     - `apps/mfe-clauselens` (`:5177/remoteEntry.js`)
->   - Three fictional multi-page demo PDFs in `demo/pdfs/`.
+>     - `apps/mfe-contract-vault` (`:5174/assets/remoteEntry.js`)
+>     - `apps/mfe-review-approval` (`:5175/assets/remoteEntry.js`)
+>     - `apps/mfe-renewal-alerts` (`:5176/assets/remoteEntry.js`)
+>     - `apps/mfe-clauselens` (`:5177/assets/remoteEntry.js`)
+>   - Three fictional multi-page demo PDFs in `demo/pdfs/` and a dev-only test-artifact cleanup script (`npm run db:cleanup-tests:dry-run`).
 > - **Pending (Milestones 4B–5):** React Native + Expo mobile app (`apps/mobile`), GitHub Actions CI, and separate deployment scaling / legacy Java API integration docs.
 
 ## Ports
@@ -20,10 +20,10 @@ AI-assisted vendor contract lifecycle management (**Enterprise Contract Manageme
 | Service / App | Port | URL |
 | --- | --- | --- |
 | `apps/web-shell` (Host Shell) | `5173` | `http://localhost:5173` |
-| `apps/mfe-contract-vault` (MFE Remote) | `5174` | `http://localhost:5174/remoteEntry.js` |
-| `apps/mfe-review-approval` (MFE Remote) | `5175` | `http://localhost:5175/remoteEntry.js` |
-| `apps/mfe-renewal-alerts` (MFE Remote) | `5176` | `http://localhost:5176/remoteEntry.js` |
-| `apps/mfe-clauselens` (MFE Remote) | `5177` | `http://localhost:5177/remoteEntry.js` |
+| `apps/mfe-contract-vault` (MFE Remote) | `5174` | `http://localhost:5174/assets/remoteEntry.js` |
+| `apps/mfe-review-approval` (MFE Remote) | `5175` | `http://localhost:5175/assets/remoteEntry.js` |
+| `apps/mfe-renewal-alerts` (MFE Remote) | `5176` | `http://localhost:5176/assets/remoteEntry.js` |
+| `apps/mfe-clauselens` (MFE Remote) | `5177` | `http://localhost:5177/assets/remoteEntry.js` |
 | `services/bff` (REST BFF) | `4000` | `http://localhost:4000` |
 
 ## Quick Start (Full Web Stack + Backend)

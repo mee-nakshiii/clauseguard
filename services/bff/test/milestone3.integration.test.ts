@@ -7,11 +7,17 @@ import type { AiProvider } from '@clauseguard/ai-core';
 import { addDaysUtc, formatIsoDateUtc } from '@clauseguard/domain';
 import { createApp } from '../src/app.js';
 import { config } from '../src/config.js';
-import { closeMongo, connectMongo } from '../src/db/mongo/client.js';
+import {
+  closeMongo,
+  connectMongo,
+  getClauseAnalysesCollection,
+  getClauseLensDocumentsCollection,
+  getExtractedDocumentsCollection,
+} from '../src/db/mongo/client.js';
 import { runMigrations } from '../src/db/postgres/migrate.js';
 import { pool } from '../src/db/postgres/pool.js';
 import { closeRabbitMq, connectRabbitMq } from '../src/db/rabbitmq/client.js';
-import { closeRedis, connectRedis } from '../src/db/redis/client.js';
+import { closeRedis, connectRedis, invalidateOrganizationCache } from '../src/db/redis/client.js';
 import { DEMO_DEV_PASSWORD, seedDevelopmentDatabase } from '../src/db/seed.js';
 import { extractPdfPages } from '../src/services/pdfStorage.js';
 import { startCdcWorker, type CdcEventPayload } from '../../cdc-worker/src/index.js';
@@ -43,6 +49,9 @@ let baseUrl = '';
 let seedOrgId = '';
 let aiProvider: AiProvider;
 
+const createdContractIds: string[] = [];
+const createdClauseLensIds: string[] = [];
+
 test.before(async () => {
   await runMigrations(pool);
   const seed = await seedDevelopmentDatabase();
@@ -67,8 +76,40 @@ test.before(async () => {
 });
 
 test.after(async () => {
-  await new Promise<void>((resolve) => server.close(() => resolve()));
-  await Promise.allSettled([pool.end(), closeMongo(), closeRedis(), closeRabbitMq()]);
+  try {
+    if (createdContractIds.length > 0) {
+      const pdfRows = await pool.query<{ pdf_storage_key: string | null }>(
+        'SELECT pdf_storage_key FROM contracts WHERE id = ANY($1::uuid[])',
+        [createdContractIds]
+      );
+      for (const r of pdfRows.rows) {
+        if (r.pdf_storage_key) {
+          await fs.rm(path.resolve(config.PDF_STORAGE_DIR, r.pdf_storage_key), { force: true });
+        }
+      }
+      await pool.query('DELETE FROM contracts WHERE id = ANY($1::uuid[])', [createdContractIds]);
+      await getExtractedDocumentsCollection().deleteMany({ contractId: { $in: createdContractIds } });
+      await getClauseAnalysesCollection().deleteMany({ contractId: { $in: createdContractIds } });
+    }
+    if (createdClauseLensIds.length > 0) {
+      const clRows = await getClauseLensDocumentsCollection()
+        .find({ _id: { $in: createdClauseLensIds } })
+        .toArray();
+      for (const r of clRows) {
+        if (r.storageKey) {
+          await fs.rm(path.resolve(config.PDF_STORAGE_DIR, r.storageKey), { force: true });
+        }
+      }
+      await getClauseLensDocumentsCollection().deleteMany({ _id: { $in: createdClauseLensIds } });
+      await getClauseAnalysesCollection().deleteMany({ documentId: { $in: createdClauseLensIds } });
+    }
+    if (seedOrgId) {
+      await invalidateOrganizationCache(seedOrgId);
+    }
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await Promise.allSettled([pool.end(), closeMongo(), closeRedis(), closeRabbitMq()]);
+  }
 });
 
 async function apiJson(
@@ -169,6 +210,7 @@ test('enterprise AI analysis, ClauseLens English/Malayalam + Q&A, scanned PDF re
     });
     assert.equal(contractRes.status, 201);
     const contractId = (contractRes.data.contract as { id: string }).id;
+    createdContractIds.push(contractId);
 
     const northwindPdf = await fs.readFile(
       path.join(config.REPO_ROOT, 'demo', 'pdfs', '01-northwind-software-vendor-agreement.pdf')
@@ -236,6 +278,7 @@ test('enterprise AI analysis, ClauseLens English/Malayalam + Q&A, scanned PDF re
     });
     assert.equal(lensUpload.status, 201);
     const lensDocId = (lensUpload.data.document as { id: string }).id;
+    createdClauseLensIds.push(lensDocId);
 
     // Cross-user rejection on ClauseLens analysis & Q&A
     const adminBlockedAnalyze = await apiJson(`/api/v1/clauselens/documents/${lensDocId}/analyze`, {
@@ -310,6 +353,7 @@ test('enterprise AI analysis, ClauseLens English/Malayalam + Q&A, scanned PDF re
     });
     assert.equal(blankUpload.status, 201);
     const blankDocId = (blankUpload.data.document as { id: string }).id;
+    createdClauseLensIds.push(blankDocId);
 
     const blankAnalyze = await apiJson(`/api/v1/clauselens/documents/${blankDocId}/analyze`, {
       method: 'POST',
@@ -365,6 +409,7 @@ test('enterprise AI analysis, ClauseLens English/Malayalam + Q&A, scanned PDF re
     });
     assert.equal(dueContractRes.status, 201);
     const dueContractId = (dueContractRes.data.contract as { id: string }).id;
+    createdContractIds.push(dueContractId);
 
     const firstRun = await workerHandle.triggerRemindersNow();
     assert.ok(firstRun.triggeredCount >= 3, 'Should trigger 60D, 30D, and 15D due/overdue windows');

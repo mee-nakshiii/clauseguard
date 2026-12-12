@@ -1,8 +1,11 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
   Building2,
   CalendarClock,
   CheckSquare,
+  ChevronDown,
+  ChevronUp,
   FileSearch,
   FolderLock,
   LayoutDashboard,
@@ -35,14 +38,40 @@ const REMOTE_URLS = {
 
 type ViewKey = 'dashboard' | 'vault' | 'review' | 'renewal' | 'vendors' | 'clauselens';
 
+const VIEW_LABELS: Record<ViewKey, string> = {
+  dashboard: 'Overview',
+  vault: 'Contract Vault',
+  review: 'Review & Approval',
+  renewal: 'Renewal Center',
+  vendors: 'Vendors & Spend',
+  clauselens: 'ClauseLens',
+};
+
+function formatRoleLabel(role: string): string {
+  switch (role) {
+    case 'ADMIN':
+      return 'Administrator';
+    case 'LEGAL_REVIEWER':
+      return 'Legal Reviewer';
+    case 'FINANCE_REVIEWER':
+      return 'Finance Reviewer';
+    case 'DEPARTMENT_OWNER':
+      return 'Department Owner';
+    case 'CONSUMER':
+      return 'Consumer';
+    default:
+      return role;
+  }
+}
+
 function RemoteSkeleton({ label }: { label: string }) {
   return (
     <div className="cg-card">
-      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--cg-navy)', marginBottom: 12 }}>
-        Loading federated microfrontend: {label}...
+      <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--cg-text-muted)', marginBottom: 12 }}>
+        Loading {label}...
       </div>
-      <div className="cg-skeleton" style={{ width: '70%', marginBottom: 10 }} />
-      <div className="cg-skeleton" style={{ width: '90%', height: 64 }} />
+      <div className="cg-skeleton" style={{ width: '60%', marginBottom: 10 }} />
+      <div className="cg-skeleton" style={{ width: '90%', height: 56 }} />
     </div>
   );
 }
@@ -56,6 +85,13 @@ export const App: React.FC = () => {
   const [activeView, setActiveView] = useState<ViewKey>('dashboard');
   const [selectedContractId, setSelectedContractId] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  // Collapsible System Diagnostics & Architecture Evidence panel
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
+  const [diagHealth, setDiagHealth] = useState<{
+    health?: { status: string; ai?: { provider: string; configured: boolean; model: string; fallbackModels?: string[] } };
+    ready?: { status: string; dependencies?: Record<string, { ok: boolean; detail: string }> };
+  } | null>(null);
 
   const handleUnauthorized = useCallback(() => {
     localStorage.removeItem(STORAGE_TOKEN_KEY);
@@ -98,6 +134,20 @@ export const App: React.FC = () => {
     };
   }, [token, handleUnauthorized]);
 
+  useEffect(() => {
+    if (!showDiagnostics) return;
+    let cancelled = false;
+    Promise.all([
+      fetch(`${BFF_BASE_URL}/health`).then((r) => r.json()).catch(() => undefined),
+      fetch(`${BFF_BASE_URL}/ready`).then((r) => r.json()).catch(() => undefined),
+    ]).then(([health, ready]) => {
+      if (!cancelled) setDiagHealth({ health, ready });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [showDiagnostics]);
+
   const handleAuthenticated = (auth: AuthResponse) => {
     localStorage.setItem(STORAGE_TOKEN_KEY, auth.token);
     setToken(auth.token);
@@ -105,6 +155,7 @@ export const App: React.FC = () => {
     const firstOrg = auth.user.memberships[0]?.organizationId ?? null;
     setOrgId(firstOrg);
     setSessionNotice(null);
+    setSelectedContractId(null);
     setActiveView(firstOrg ? 'dashboard' : 'clauselens');
   };
 
@@ -113,13 +164,16 @@ export const App: React.FC = () => {
     setToken(null);
     setUser(null);
     setOrgId(null);
+    setSelectedContractId(null);
     setSessionNotice(null);
   };
 
-  const handleNavigate = useCallback((view: string, params?: { contractId?: string }) => {
+  const handleNavigate = useCallback((view: string, params?: { contractId?: string | null }) => {
     setActiveView(view as ViewKey);
-    if (params?.contractId !== undefined) {
-      setSelectedContractId(params.contractId);
+    if (params && 'contractId' in params) {
+      setSelectedContractId(params.contractId ?? null);
+    } else {
+      setSelectedContractId(null);
     }
     setSidebarOpen(false);
   }, []);
@@ -138,9 +192,9 @@ export const App: React.FC = () => {
   if (booting) {
     return (
       <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div className="cg-card" style={{ width: 360, textAlign: 'center' }}>
-          <ShieldCheck size={28} color="var(--cg-teal)" style={{ marginBottom: 8 }} />
-          <div style={{ fontWeight: 600 }}>Restoring ClauseGuard session...</div>
+        <div className="cg-card" style={{ width: 340, textAlign: 'center' }}>
+          <ShieldCheck size={24} color="var(--cg-teal)" style={{ marginBottom: 8 }} />
+          <div style={{ fontWeight: 600 }}>Restoring session...</div>
         </div>
       </div>
     );
@@ -167,7 +221,7 @@ export const App: React.FC = () => {
     bffBaseUrl: BFF_BASE_URL,
     selectedContractId,
     onUnauthorized: handleUnauthorized,
-    onNavigate: handleNavigate,
+    onNavigate: (view, params) => handleNavigate(view, params),
   };
 
   const renderMainContent = () => {
@@ -176,7 +230,7 @@ export const App: React.FC = () => {
         <div className="cg-card">
           <div className="cg-alert cg-alert-amber">
             Enterprise Contract Management requires an organization role. Your account is scoped to
-            the personal ClauseLens workspace.
+            personal ClauseLens documents.
           </div>
         </div>
       );
@@ -194,32 +248,32 @@ export const App: React.FC = () => {
         );
       case 'vault':
         return (
-          <MfeErrorBoundary remoteName="Contract Vault MFE" remoteUrl={REMOTE_URLS.vault}>
-            <Suspense fallback={<RemoteSkeleton label="Contract Vault (:5174)" />}>
+          <MfeErrorBoundary remoteName="Contract Vault" remoteUrl={REMOTE_URLS.vault}>
+            <Suspense fallback={<RemoteSkeleton label="Contract Vault" />}>
               <ContractVaultRemote {...remoteProps} />
             </Suspense>
           </MfeErrorBoundary>
         );
       case 'review':
         return (
-          <MfeErrorBoundary remoteName="Review & Approval MFE" remoteUrl={REMOTE_URLS.review}>
-            <Suspense fallback={<RemoteSkeleton label="Review & Approval (:5175)" />}>
+          <MfeErrorBoundary remoteName="Review & Approval" remoteUrl={REMOTE_URLS.review}>
+            <Suspense fallback={<RemoteSkeleton label="Review & Approval" />}>
               <ReviewApprovalRemote {...remoteProps} />
             </Suspense>
           </MfeErrorBoundary>
         );
       case 'renewal':
         return (
-          <MfeErrorBoundary remoteName="Renewal Center MFE" remoteUrl={REMOTE_URLS.renewal}>
-            <Suspense fallback={<RemoteSkeleton label="Renewal Center (:5176)" />}>
+          <MfeErrorBoundary remoteName="Renewal Center" remoteUrl={REMOTE_URLS.renewal}>
+            <Suspense fallback={<RemoteSkeleton label="Renewal Center" />}>
               <RenewalAlertsRemote {...remoteProps} />
             </Suspense>
           </MfeErrorBoundary>
         );
       case 'clauselens':
         return (
-          <MfeErrorBoundary remoteName="ClauseLens MFE" remoteUrl={REMOTE_URLS.clauselens}>
-            <Suspense fallback={<RemoteSkeleton label="ClauseLens (:5177)" />}>
+          <MfeErrorBoundary remoteName="ClauseLens" remoteUrl={REMOTE_URLS.clauselens}>
+            <Suspense fallback={<RemoteSkeleton label="ClauseLens" />}>
               <ClauseLensRemote {...remoteProps} />
             </Suspense>
           </MfeErrorBoundary>
@@ -233,7 +287,7 @@ export const App: React.FC = () => {
         <div className="cg-sidebar-brand">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div className="cg-brand-title">
-              <ShieldCheck size={22} color="#14b8a6" />
+              <ShieldCheck size={20} color="#14b8a6" />
               <span>ClauseGuard</span>
             </div>
             <button
@@ -250,25 +304,24 @@ export const App: React.FC = () => {
 
         {isEnterpriseUser && (
           <div className="cg-nav-section">
-            <div className="cg-nav-label">Enterprise CLM (Primary)</div>
+            <div className="cg-nav-label">Enterprise</div>
             <button
               type="button"
               className={`cg-nav-btn ${activeView === 'dashboard' ? 'active' : ''}`}
               onClick={() => handleNavigate('dashboard')}
             >
               <span className="cg-nav-btn-left">
-                <LayoutDashboard size={16} /> Overview
+                <LayoutDashboard size={15} /> Overview
               </span>
             </button>
             <button
               type="button"
               className={`cg-nav-btn ${activeView === 'vault' ? 'active' : ''}`}
-              onClick={() => handleNavigate('vault')}
+              onClick={() => handleNavigate('vault', { contractId: null })}
             >
               <span className="cg-nav-btn-left">
-                <FolderLock size={16} /> Contract Vault
+                <FolderLock size={15} /> Contract Vault
               </span>
-              <span className="cg-mfe-pill">MFE</span>
             </button>
             <button
               type="button"
@@ -276,9 +329,8 @@ export const App: React.FC = () => {
               onClick={() => handleNavigate('review')}
             >
               <span className="cg-nav-btn-left">
-                <CheckSquare size={16} /> Review & Approval
+                <CheckSquare size={15} /> Review & Approval
               </span>
-              <span className="cg-mfe-pill">MFE</span>
             </button>
             <button
               type="button"
@@ -286,9 +338,8 @@ export const App: React.FC = () => {
               onClick={() => handleNavigate('renewal')}
             >
               <span className="cg-nav-btn-left">
-                <CalendarClock size={16} /> Renewal Center
+                <CalendarClock size={15} /> Renewal Center
               </span>
-              <span className="cg-mfe-pill">MFE</span>
             </button>
             <button
               type="button"
@@ -296,55 +347,53 @@ export const App: React.FC = () => {
               onClick={() => handleNavigate('vendors')}
             >
               <span className="cg-nav-btn-left">
-                <Building2 size={16} /> Vendors & Spend
+                <Building2 size={15} /> Vendors & Spend
               </span>
             </button>
           </div>
         )}
 
         <div className="cg-nav-section">
-          <div className="cg-nav-label">Consumer Subsection</div>
+          <div className="cg-nav-label">Personal</div>
           <button
             type="button"
             className={`cg-nav-btn ${activeView === 'clauselens' ? 'active' : ''}`}
             onClick={() => handleNavigate('clauselens')}
           >
             <span className="cg-nav-btn-left">
-              <FileSearch size={16} /> ClauseLens
+              <FileSearch size={15} /> ClauseLens
             </span>
-            <span className="cg-mfe-pill">MFE</span>
           </button>
         </div>
 
         <div className="cg-sidebar-footer">
           <div style={{ fontWeight: 600, color: '#ffffff' }}>{user.fullName}</div>
-          <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>{user.email}</div>
-          <div style={{ marginTop: 8, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            <span className="cg-mfe-pill" style={{ background: 'rgba(13, 148, 136, 0.3)', color: '#99f6e4' }}>
-              {displayRole}
-            </span>
-            {activeMembership && (
-              <span className="cg-mfe-pill">{activeMembership.organizationName}</span>
-            )}
+          <div style={{ fontSize: 11.5, color: '#94a3b8', marginTop: 2 }}>
+            {formatRoleLabel(displayRole)}
           </div>
+          {activeMembership && (
+            <div style={{ fontSize: 11, color: '#cbd5e1', marginTop: 2 }}>
+              {activeMembership.organizationName}
+            </div>
+          )}
           <button
             type="button"
             onClick={handleLogout}
             style={{
-              marginTop: 12,
+              marginTop: 10,
               width: '100%',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               gap: 6,
-              padding: '8px 10px',
+              padding: '7px 10px',
               borderRadius: 6,
-              border: '1px solid rgba(255,255,255,0.18)',
-              background: 'rgba(255,255,255,0.06)',
+              border: '1px solid rgba(255,255,255,0.16)',
+              background: 'rgba(255,255,255,0.05)',
               color: '#f8fafc',
               cursor: 'pointer',
               fontSize: 12,
-              fontWeight: 600,
+              fontWeight: 500,
             }}
           >
             <LogOut size={13} /> Sign Out
@@ -361,24 +410,74 @@ export const App: React.FC = () => {
               onClick={() => setSidebarOpen(true)}
               aria-label="Open navigation"
             >
-              <Menu size={18} />
+              <Menu size={17} />
             </button>
-            <div>
-              <strong style={{ fontSize: 14, color: 'var(--cg-navy)' }}>
-                {activeView === 'clauselens'
-                  ? 'ClauseLens — Understand Before You Sign'
-                  : activeMembership?.organizationName || 'ClauseGuard'}
-              </strong>
-              <span style={{ marginLeft: 10, fontSize: 12, color: 'var(--cg-text-subtle)' }}>
-                BFF: {BFF_BASE_URL}
-              </span>
+            <div className="cg-breadcrumb">
+              <span>{activeView === 'clauselens' ? 'ClauseLens' : activeMembership?.organizationName || 'ClauseGuard'}</span>
+              <span>/</span>
+              <strong>{VIEW_LABELS[activeView]}</strong>
             </div>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span className="cg-badge cg-badge-teal">Module Federation Shell (:5173)</span>
-            <span className="cg-badge cg-badge-navy">{displayRole}</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <button
+              type="button"
+              className="cg-btn cg-btn-secondary cg-btn-sm"
+              onClick={() => setShowDiagnostics((v) => !v)}
+              aria-expanded={showDiagnostics}
+            >
+              <Activity size={13} /> System Diagnostics
+              {showDiagnostics ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+            </button>
           </div>
         </header>
+
+        {showDiagnostics && (
+          <div className="cg-diagnostics-panel">
+            <div style={{ maxWidth: 1400, margin: '0 auto', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 12 }}>
+              <div>
+                <div style={{ fontWeight: 600, color: 'var(--cg-navy)', marginBottom: 4 }}>
+                  Architecture & Runtime Topology
+                </div>
+                <div>Host Shell: <code>http://localhost:5173</code></div>
+                <div>Dedicated REST BFF: <code>{BFF_BASE_URL}</code></div>
+                <div>Demo Data Notice: Seed records are clearly labeled fictional samples.</div>
+              </div>
+              <div>
+                <div style={{ fontWeight: 600, color: 'var(--cg-navy)', marginBottom: 4 }}>
+                  Federated Remotes (Vite Module Federation)
+                </div>
+                <div>Contract Vault: <code>{REMOTE_URLS.vault}</code></div>
+                <div>Review & Approval: <code>{REMOTE_URLS.review}</code></div>
+                <div>Renewal Center: <code>{REMOTE_URLS.renewal}</code></div>
+                <div>ClauseLens: <code>{REMOTE_URLS.clauselens}</code></div>
+              </div>
+              <div>
+                <div style={{ fontWeight: 600, color: 'var(--cg-navy)', marginBottom: 4 }}>
+                  Backend Dependencies & AI Provider
+                </div>
+                <div>
+                  AI: {diagHealth?.health?.ai?.provider ?? '—'} (
+                  {diagHealth?.health?.ai?.configured ? 'Key Configured' : 'Unconfigured'}) · Model:{' '}
+                  <code>{diagHealth?.health?.ai?.model ?? '—'}</code>
+                </div>
+                {diagHealth?.health?.ai?.fallbackModels && (
+                  <div>
+                    Fallback chain: <code>{diagHealth.health.ai.fallbackModels.join(' -> ')}</code>
+                  </div>
+                )}
+                {diagHealth?.ready?.dependencies && (
+                  <div style={{ marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    {Object.entries(diagHealth.ready.dependencies).map(([k, v]) => (
+                      <span key={k}>
+                        {k}: <strong>{v.ok ? 'OK' : 'ERR'}</strong>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
         <main className="cg-content">{renderMainContent()}</main>
       </div>

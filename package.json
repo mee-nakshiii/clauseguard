@@ -29,6 +29,8 @@
     "worker:dev": "npm run dev --workspace=@clauseguard/event-worker",
     "reminders:trigger": "npm run reminders:trigger --workspace=@clauseguard/event-worker",
     "demo:pdfs": "node infra/scripts/generate-demo-pdfs.mjs",
+    "db:cleanup-tests:dry-run": "node infra/scripts/cleanup-test-artifacts.mjs --dry-run",
+    "db:cleanup-tests:execute": "node infra/scripts/cleanup-test-artifacts.mjs --execute",
     "web:build": "npm run build:packages && npm run build --workspace=@clauseguard/web-shell --workspace=@clauseguard/mfe-contract-vault --workspace=@clauseguard/mfe-review-approval --workspace=@clauseguard/mfe-renewal-alerts --workspace=@clauseguard/mfe-clauselens",
     "web:dev": "npm run build:packages && concurrently -n SHELL,VAULT,REVIEW,RENEWAL,LENS -c cyan,blue,magenta,yellow,green \"npm run dev --workspace=@clauseguard/web-shell\" \"npm run dev --workspace=@clauseguard/mfe-contract-vault\" \"npm run dev --workspace=@clauseguard/mfe-review-approval\" \"npm run dev --workspace=@clauseguard/mfe-renewal-alerts\" \"npm run dev --workspace=@clauseguard/mfe-clauselens\"",
     "web:preview": "concurrently -n SHELL,VAULT,REVIEW,RENEWAL,LENS -c cyan,blue,magenta,yellow,green \"npm run preview --workspace=@clauseguard/web-shell\" \"npm run preview --workspace=@clauseguard/mfe-contract-vault\" \"npm run preview --workspace=@clauseguard/mfe-review-approval\" \"npm run preview --workspace=@clauseguard/mfe-renewal-alerts\" \"npm run preview --workspace=@clauseguard/mfe-clauselens\"",

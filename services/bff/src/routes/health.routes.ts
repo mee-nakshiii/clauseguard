@@ -18,6 +18,7 @@ healthRouter.get('/health', (req, res) => {
       provider: aiProvider?.name ?? config.AI_PROVIDER,
       configured: aiProvider?.isConfigured() ?? false,
       model: config.GEMINI_MODEL,
+      fallbackModels: config.GEMINI_FALLBACK_MODELS.split(',').map((s) => s.trim()).filter(Boolean),
     },
     timestamp: new Date().toISOString(),
   });

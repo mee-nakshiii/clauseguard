@@ -1,13 +1,22 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
 import type http from 'node:http';
+import path from 'node:path';
 import test from 'node:test';
 import { createApp } from '../src/app.js';
-import { closeMongo, connectMongo } from '../src/db/mongo/client.js';
+import { config } from '../src/config.js';
+import {
+  closeMongo,
+  connectMongo,
+  getClauseAnalysesCollection,
+  getClauseLensDocumentsCollection,
+  getExtractedDocumentsCollection,
+} from '../src/db/mongo/client.js';
 import { runMigrations } from '../src/db/postgres/migrate.js';
 import { pool } from '../src/db/postgres/pool.js';
 import { closeRabbitMq, connectRabbitMq } from '../src/db/rabbitmq/client.js';
-import { closeRedis, connectRedis } from '../src/db/redis/client.js';
+import { closeRedis, connectRedis, invalidateOrganizationCache } from '../src/db/redis/client.js';
 import { DEMO_DEV_PASSWORD, seedDevelopmentDatabase } from '../src/db/seed.js';
 import { hashPassword } from '../src/services/password.js';
 
@@ -45,6 +54,12 @@ let server: http.Server;
 let baseUrl = '';
 let seedOrgId = '';
 
+const createdContractIds: string[] = [];
+const createdVendorIds: string[] = [];
+const createdOrgIds: string[] = [];
+const createdUserIds: string[] = [];
+const createdClauseLensIds: string[] = [];
+
 test.before(async () => {
   await runMigrations(pool);
   const seed = await seedDevelopmentDatabase();
@@ -67,8 +82,40 @@ test.before(async () => {
 });
 
 test.after(async () => {
-  await new Promise<void>((resolve) => server.close(() => resolve()));
-  await Promise.allSettled([pool.end(), closeMongo(), closeRedis(), closeRabbitMq()]);
+  try {
+    if (createdContractIds.length > 0) {
+      const pdfRows = await pool.query<{ pdf_storage_key: string | null }>(
+        'SELECT pdf_storage_key FROM contracts WHERE id = ANY($1::uuid[])',
+        [createdContractIds]
+      );
+      for (const r of pdfRows.rows) {
+        if (r.pdf_storage_key) {
+          await fs.rm(path.resolve(config.PDF_STORAGE_DIR, r.pdf_storage_key), { force: true });
+        }
+      }
+      await pool.query('DELETE FROM contracts WHERE id = ANY($1::uuid[])', [createdContractIds]);
+      await getExtractedDocumentsCollection().deleteMany({ contractId: { $in: createdContractIds } });
+      await getClauseAnalysesCollection().deleteMany({ contractId: { $in: createdContractIds } });
+    }
+    if (createdVendorIds.length > 0) {
+      await pool.query('DELETE FROM vendors WHERE id = ANY($1::uuid[])', [createdVendorIds]);
+    }
+    if (createdOrgIds.length > 0) {
+      await pool.query('DELETE FROM organizations WHERE id = ANY($1::uuid[])', [createdOrgIds]);
+    }
+    if (createdUserIds.length > 0) {
+      await pool.query('DELETE FROM users WHERE id = ANY($1::uuid[])', [createdUserIds]);
+    }
+    if (createdClauseLensIds.length > 0) {
+      await getClauseLensDocumentsCollection().deleteMany({ _id: { $in: createdClauseLensIds } });
+    }
+    if (seedOrgId) {
+      await invalidateOrganizationCache(seedOrgId);
+    }
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await Promise.allSettled([pool.end(), closeMongo(), closeRedis(), closeRabbitMq()]);
+  }
 });
 
 async function apiJson(
@@ -133,6 +180,7 @@ test('auth registration blocks privileged roles and consumer cannot access enter
     }),
   });
   assert.equal(reg.status, 201);
+  createdUserIds.push((reg.data.user as { id: string }).id);
   const consumerToken = String(reg.data.token);
 
   const me = await apiJson('/api/v1/auth/me', { token: consumerToken });
@@ -162,6 +210,7 @@ test('end-to-end enterprise lifecycle: vendor, contract, PDF upload/download, de
   });
   assert.equal(vRes.status, 201);
   const vendor = vRes.data.vendor as { id: string };
+  createdVendorIds.push(vendor.id);
 
   // 2. Create contract & verify cancellation notice deadline calculation
   const contractNum = `CG-TEST-${Date.now()}`;
@@ -191,6 +240,7 @@ test('end-to-end enterprise lifecycle: vendor, contract, PDF upload/download, de
     cancellationNoticeDeadline: string;
     expiryDate: string;
   };
+  createdContractIds.push(contract.id);
   assert.equal(contract.annualizedValue, 12000);
   assert.equal(contract.expiryDate, '2027-01-31');
   assert.equal(contract.cancellationNoticeDeadline, '2027-01-01');
@@ -361,6 +411,7 @@ test('strict tenant and personal ClauseLens isolation blocks cross-org and cross
     }),
   });
   assert.equal(regB.status, 201);
+  createdUserIds.push((regB.data.user as { id: string }).id);
   const consumerBToken = String(regB.data.token);
 
   // Consumer A creates personal ClauseLens document
@@ -371,6 +422,7 @@ test('strict tenant and personal ClauseLens isolation blocks cross-org and cross
   });
   assert.equal(clCreate.status, 201);
   const clDocId = (clCreate.data.document as { id: string }).id;
+  createdClauseLensIds.push(clDocId);
 
   // Consumer B and Enterprise Admin are both forbidden from accessing Consumer A's personal doc
   const bRead = await apiJson(`/api/v1/clauselens/documents/${clDocId}`, {
@@ -389,6 +441,7 @@ test('strict tenant and personal ClauseLens isolation blocks cross-org and cross
     [`Other Org ${Date.now()}`, `other-org-${crypto.randomUUID()}`]
   );
   const otherOrgId = otherOrgRes.rows[0]!.id;
+  createdOrgIds.push(otherOrgId);
   const otherEmail = `other-admin-${Date.now()}@other.example`;
   const otherHash = await hashPassword('Password123!');
   const otherUserRes = await pool.query<{ id: string }>(
@@ -396,6 +449,7 @@ test('strict tenant and personal ClauseLens isolation blocks cross-org and cross
      VALUES ($1, $2, 'Other Org Admin', 'ENTERPRISE') RETURNING id`,
     [otherEmail, otherHash]
   );
+  createdUserIds.push(otherUserRes.rows[0]!.id);
   await pool.query(
     `INSERT INTO organization_memberships (organization_id, user_id, role, department)
      VALUES ($1, $2, 'ADMIN', 'Ops')`,

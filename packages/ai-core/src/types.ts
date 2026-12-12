@@ -128,6 +128,7 @@ export interface AiProviderConfig {
   provider: string;
   apiKey?: string;
   model: string;
+  fallbackModels?: string[];
   timeoutMs?: number;
   maxRetries?: number;
 }

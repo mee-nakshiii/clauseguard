@@ -72,15 +72,9 @@ export const RenewalAlertsApp: React.FC<MfeMountProps> = ({
     <div>
       <div className="cg-page-header">
         <div>
-          <h1 className="cg-page-title">Renewal & Notice Deadline Center</h1>
+          <h1 className="cg-page-title">Renewal &amp; Notice Deadline Center</h1>
           <p className="cg-page-subtitle">
             Tracks 60/30/15-day cancellation notice milestones separately from contract expiry dates.
-            {cacheStatus && (
-              <>
-                {' '}
-                · Redis cache: <span className="cg-badge cg-badge-teal">{cacheStatus}</span>
-              </>
-            )}
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -186,10 +180,10 @@ export const RenewalAlertsApp: React.FC<MfeMountProps> = ({
                         <td>
                           <button
                             type="button"
-                            className="cg-btn cg-btn-primary cg-btn-sm"
+                            className="cg-btn cg-btn-secondary cg-btn-sm"
                             onClick={() => onNavigate('vault', { contractId: d.contractId })}
                           >
-                            Contract
+                            Open
                           </button>
                         </td>
                       </tr>
