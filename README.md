@@ -2,7 +2,7 @@
 
 AI-assisted vendor contract lifecycle management (**Enterprise Contract Management**, primary workspace) and accessible legal document understanding (**ClauseLens — Understand Before You Sign**, consumer-facing subsection).
 
-> **Current Status (Milestone 6 Implemented — Logging, Prometheus Metrics, Grafana & Operational Alerting):**
+> **Current Status (Milestone 7 Complete — Operational MVP + Full Architecture & Presentation Package):**
 > - **Implemented:**
 >   - Monorepo shared packages (`@clauseguard/domain`, `@clauseguard/api-client` with web and React Native adapters, `@clauseguard/ai-core` with bounded retries and verified Gemini fallback chain `gemini-3.5-flash-lite` -> `gemini-3.1-flash-lite`, `gemini-3.5-flash`).
 >   - Docker Compose infrastructure (PostgreSQL 16, MongoDB 7 replica set `rs0`, Redis 7, RabbitMQ 3.13).
@@ -16,7 +16,7 @@ AI-assisted vendor contract lifecycle management (**Enterprise Contract Manageme
 >   - Automated code quality & security pipeline: ESLint 10 (`eslint.config.mjs`), Semgrep custom SAST rules (`.semgrep.yml`), Gitleaks config (`.gitleaks.toml`), `npm run security:audit`, and GitHub Actions workflow (`.github/workflows/ci.yml`).
 >   - Operational observability stack (`docker-compose.observability.yml`): Prometheus (`v2.55.1`), Alertmanager (`v0.27.0`), Grafana OSS (`11.4.0`), Prometheus metrics on BFF (`/metrics/prometheus`), CDC worker (`:9101`), and Event worker (`:9102`), correlation IDs across async RabbitMQ/CDC pipelines, 7 operational alert rules, and auto-provisioned `ClauseGuard Operations` dashboard.
 >   - Three fictional multi-page demo PDFs in `demo/pdfs/` and a dev-only test-artifact cleanup script (`npm run db:cleanup-tests:dry-run`).
-> - **Architecture Design Docs Remaining (Non-implemented by design):** Deployment scaling (`docs/DEPLOYMENT_SCALING.md`) and legacy Java API integration (`docs/LEGACY_JAVA_INTEGRATION.md`).
+> - **Proposed Architecture Designs (Not Deployed):** Production AWS deployment, peak-hour capacity model, and multi-region DR ([docs/DEPLOYMENT_SCALING.md](docs/DEPLOYMENT_SCALING.md)); secure hybrid legacy Java integration ([docs/LEGACY_JAVA_INTEGRATION.md](docs/LEGACY_JAVA_INTEGRATION.md)); 10 vector SVG + editable Mermaid diagrams ([docs/diagrams/](docs/diagrams/)); and presentation handoff ([docs/PRESENTATION_HANDOFF.md](docs/PRESENTATION_HANDOFF.md)).
 
 ## Ports
 
@@ -141,4 +141,8 @@ Created by `npm run bff:seed` (blocked when `NODE_ENV=production`). Password: `D
 - [Hackathon Evaluation Matrix](docs/EVALUATION_MATRIX.md)
 - [Security Controls, Automated Code Review & CI Pipeline](docs/SECURITY_AND_CI.md)
 - [Observability, Logging, Metrics & Operational Alerts](docs/OBSERVABILITY.md)
+- [Production Cloud Deployment, Autoscaling & Disaster Recovery (Proposed)](docs/DEPLOYMENT_SCALING.md)
+- [Secure Legacy Java Integration Architecture (Proposed)](docs/LEGACY_JAVA_INTEGRATION.md)
+- [Editable Mermaid & Vector SVG Architecture Diagrams](docs/diagrams/)
+- [Hackathon Presentation Handoff](docs/PRESENTATION_HANDOFF.md)
 - [Project Instructions & Safety Rules](AGENTS.md)

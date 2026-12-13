@@ -1,0 +1,39 @@
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#F5F7FA', 'primaryTextColor': '#14283F', 'primaryBorderColor': '#14283F', 'lineColor': '#475569', 'fontFamily': 'Inter, Arial, sans-serif'}}}%%
+flowchart TB
+  classDef edge fill:#14283F,stroke:#14283F,color:#FFFFFF
+  classDef app fill:#E6F4F1,stroke:#0D9488,stroke-width:2px,color:#14283F
+  classDef data fill:#FFFFFF,stroke:#475569,stroke-width:1.5px,color:#14283F
+
+  subgraph Edge["Global Edge & Static Hosting [PROPOSED AWS]"]
+    R53["Route 53 DNS + Health Checks"]:::edge
+    CF["CloudFront CDN + AWS WAF + ACM TLS"]:::edge
+    S3Web["S3 Static Buckets\nweb-shell + 4 Independent MFEs"]:::data
+    MobileApp["Expo Mobile (.ipa/.aab)\nApp Store / Google Play"]:::edge
+  end
+
+  subgraph VPC["Private VPC (Multi-AZ App & Data Subnets) [PROPOSED AWS]"]
+    ALB["Application Load Balancer\n(/api/v1/*, /ready)"]:::app
+    BFFScale["ECS Fargate: BFF\n2 Normal -> 6 Peak -> 9 Burst (Max 12)\nAuto-scale CPU > 65% or p95 > 400ms"]:::app
+    WorkerScale["ECS Fargate: Event Worker (1-6)\n+ CDC Worker (Active-Passive 1)"]:::app
+
+    RDS["RDS PostgreSQL Multi-AZ\n+ RDS Proxy + Secrets Manager"]:::data
+    Atlas["MongoDB Atlas M30+ (rs0)\nPrivateLink + Change Streams"]:::data
+    ElastiCache["ElastiCache Redis Multi-AZ\n+ Distributed Rate Limit"]:::data
+    MQ["Amazon MQ (RabbitMQ)"]:::data
+    S3Docs["Encrypted S3 (SSE-KMS)\nReplaces Local storage/pdfs"]:::data
+  end
+
+  R53 --> CF
+  CF --> S3Web
+  CF --> ALB
+  MobileApp -->|"HTTPS API"| R53
+  ALB --> BFFScale
+  BFFScale --> RDS
+  BFFScale --> Atlas
+  BFFScale --> ElastiCache
+  BFFScale --> MQ
+  BFFScale --> S3Docs
+  Atlas -->|"Change Streams"| WorkerScale
+  MQ --> WorkerScale
+  WorkerScale --> RDS
+  WorkerScale --> ElastiCache

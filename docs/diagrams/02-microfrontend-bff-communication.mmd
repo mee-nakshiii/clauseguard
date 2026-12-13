@@ -1,0 +1,36 @@
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#F5F7FA', 'primaryTextColor': '#14283F', 'primaryBorderColor': '#14283F', 'lineColor': '#475569', 'fontFamily': 'Inter, Arial, sans-serif'}}}%%
+flowchart LR
+  classDef shell fill:#14283F,stroke:#14283F,color:#FFFFFF
+  classDef mfe fill:#FFFFFF,stroke:#0D9488,stroke-width:2px,color:#14283F
+  classDef mobile fill:#E6F4F1,stroke:#0D9488,stroke-width:2px,color:#14283F
+  classDef bff fill:#F5F7FA,stroke:#14283F,stroke-width:2px,color:#14283F
+
+  subgraph Browser["Federated Web Workspace [IMPLEMENTED]"]
+    Shell["apps/web-shell (:5173)\nAuth Session + Nav + Error Boundaries"]:::shell
+    Vault["mfe-contract-vault (:5174)\nremoteEntry.js"]:::mfe
+    Review["mfe-review-approval (:5175)\nremoteEntry.js"]:::mfe
+    Alerts["mfe-renewal-alerts (:5176)\nremoteEntry.js"]:::mfe
+    Lens["mfe-clauselens (:5177)\nremoteEntry.js"]:::mfe
+
+    Shell -->|"Runtime Module Federation"| Vault
+    Shell -->|"Runtime Module Federation"| Review
+    Shell -->|"Runtime Module Federation"| Alerts
+    Shell -->|"Runtime Module Federation"| Lens
+  end
+
+  Mobile["apps/mobile (:8081)\nSingle Expo Codebase\nNative UI Modules (Not MFEs)"]:::mobile
+
+  Shared["Shared Workspace Singletons\n@clauseguard/domain + @clauseguard/api-client"]:::bff
+
+  subgraph API["Dedicated REST BFF (:4000) [IMPLEMENTED]"]
+    Middleware["CORS + Helmet + Rate Limit\nX-Request-Id + JWT Auth"]:::bff
+    EnterpriseRoutes["Enterprise Routes\n/vendors /contracts /approvals\n/deadlines /dashboard /audit-events"]:::bff
+    ConsumerRoutes["ClauseLens Routes (Isolated)\n/clauselens/samples\n/clauselens/documents"]:::bff
+    Middleware --> EnterpriseRoutes
+    Middleware --> ConsumerRoutes
+  end
+
+  Shell -.-> Shared
+  Mobile -.-> Shared
+  Shell -->|"Bearer JWT + x-organization-id"| Middleware
+  Mobile -->|"Bearer JWT (SecureStore/Web)"| Middleware

@@ -1,0 +1,29 @@
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#F5F7FA', 'primaryTextColor': '#14283F', 'primaryBorderColor': '#14283F', 'lineColor': '#475569', 'fontFamily': 'Inter, Arial, sans-serif'}}}%%
+flowchart LR
+  classDef primary fill:#E6F4F1,stroke:#0D9488,stroke-width:2px,color:#14283F
+  classDef standby fill:#F5F7FA,stroke:#64748B,stroke-width:2px,color:#14283F
+  classDef dns fill:#14283F,stroke:#14283F,color:#FFFFFF
+
+  DNS["Route 53 Failover Routing\nHealth Check on /ready\nTarget RTO <= 15m (Illustrative) [PROPOSED]"]:::dns
+
+  subgraph East["Primary Active Region: us-east-1 (Multi-AZ)"]
+    E_ECS["ECS BFF (Active) + Workers (Active)\nLease Lock Active"]:::primary
+    E_PG[("RDS PostgreSQL Primary\n(Multi-AZ Sync)")]:::primary
+    E_Mongo[("MongoDB Atlas Primary Nodes")]:::primary
+    E_S3["S3 PDFs (SSE-KMS)"]:::primary
+    E_Cache["ElastiCache + Amazon MQ"]:::primary
+  end
+
+  subgraph West["Warm-Standby Region: us-west-2 (Multi-AZ)"]
+    W_ECS["ECS BFF & Workers\nScaled to Standby (0 -> 2-6 on Failover)"]:::standby
+    W_PG[("RDS Cross-Region Read Replica\n(Promote Only After Primary Fence)")]:::standby
+    W_Mongo[("MongoDB Atlas Secondary Nodes")]:::standby
+    W_S3["S3 Replica Bucket"]:::standby
+    W_Cache["Cold Regional Redis + Standby MQ"]:::standby
+  end
+
+  DNS -->|"Active Traffic"| E_ECS
+  DNS -.->|"Controlled Failover"| W_ECS
+  E_PG -.->|"Async Replication (RPO <= 60s Target)"| W_PG
+  E_Mongo -.->|"Atlas Replication + Checkpoint Recovery"| W_Mongo
+  E_S3 -.->|"S3 CRR (RPO <= 15m Target)"| W_S3

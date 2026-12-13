@@ -131,14 +131,17 @@ Verified package compatibility (checked against npm registry prior to installati
   - Uploaded PDF text is wrapped as **untrusted data** with explicit prompt-injection resistance instructions.
   - AI responses must preserve original meaning, separate actual terms from hypothetical what-if examples, cite `pageNumber` and supporting snippet, surface uncertainty, and include human-review disclaimers.
   - AI never transitions contract approval status (`APPROVED` requires explicit authorized human action).
-- **Observability:** Pino JSON structured logging with redaction of `authorization`, cookies, tokens, and document/clause bodies; `/health` (liveness/readiness checking Postgres, Mongo, Redis, RabbitMQ) and `/metrics` endpoints in the BFF.
+- **Observability:** Redacted Pino JSON structured logging (`service`, ISO timestamp, `X-Request-Id`, and async `correlationId` propagation across RabbitMQ/CDC events), `/health`, `/ready`, JSON `/metrics`, Prometheus exposition (`/metrics/prometheus` on BFF `:4000`, CDC worker `:9101`, Event worker `:9102`), and a lightweight Docker Compose observability stack (`docker-compose.observability.yml`: Prometheus, Alertmanager, Grafana `ClauseGuard Operations` dashboard). See [docs/OBSERVABILITY.md](OBSERVABILITY.md).
 
 ---
 
-## 7. Implementation Status & Separate Design Documents
+## 7. Implementation Status & Supporting Documentation
 
-- **Implemented in Milestone 1:** Monorepo workspace scaffolding, TypeScript base configuration, `.env.example`, Docker Compose stack (`postgres`, `mongodb` replica set `rs0`, `mongo-init`, `redis`, `rabbitmq`), infrastructure health checks, and baseline documentation.
-- **Implemented in Milestone 2:** Shared packages (`@clauseguard/domain`, `@clauseguard/api-client`, `@clauseguard/ai-core`), PostgreSQL migrations (`001_init.sql`), MongoDB indexes, idempotent development seed script, and the Express + TypeScript REST BFF (`services/bff`: auth/RBAC, vendor/contract CRUD, protected PDF upload/download & `unpdf` page extraction, deadline & dashboard Redis caching, checklists, human approvals, notifications, audit events, ClauseLens personal document ownership isolation, Pino redaction, `/health`, `/ready`, `/metrics`).
-- **Implemented in Milestone 3:** Live Gemini AI (`@google/genai` with verified `gemini-3.5-flash-lite` model, structured schemas, citation verification against extracted pages, and explicit `LIVE_AI` vs `FALLBACK_DETERMINISTIC` labeling), Enterprise AI contract analysis & suggested checklists, ClauseLens personal upload/English+Malayalam analysis/grounded Q&A/scanned-PDF 422 handling, genuine MongoDB Change Streams CDC worker (`services/cdc-worker`), RabbitMQ event & 60/30/15-day reminder worker (`services/event-worker`), PostgreSQL migration `002_events_and_reminders.sql`, and three fictional page-numbered demo PDFs (`demo/pdfs/`).
-- **Planned (Milestones 4–5):** Vite Module Federation web apps (`apps/web-shell` + 4 remotes), Expo mobile app (`apps/mobile`), and GitHub Actions CI/CD.
-- **Documented Separately (Architecture Designs):** Horizontal deployment scaling (`docs/DEPLOYMENT_SCALING.md`) and legacy enterprise Java API integration (`docs/LEGACY_JAVA_INTEGRATION.md`).
+- **Implemented & Locally Verified (Milestones 1–6):**
+  - Monorepo workspace skeleton (`@clauseguard/domain`, `@clauseguard/api-client`, `@clauseguard/ai-core`, `services/bff`, `services/cdc-worker`, `services/event-worker`, `apps/web-shell` + 4 Vite Module Federation remotes, `apps/mobile` Expo SDK 58).
+  - Core Docker Compose stack (`postgres`, `mongodb` `rs0`, `redis`, `rabbitmq`), PostgreSQL migrations `001`/`002`, idempotent dev seed, RBAC & ownership isolation, protected PDF pipeline, live Gemini AI (`gemini-3.5-flash-lite` + fallback chain), genuine MongoDB Change Streams CDC, 60/30/15-day duplicate-safe reminders, ESLint/Semgrep/Gitleaks/`npm audit`/`.github/workflows/ci.yml` (*remote GitHub Actions run unconfirmed; mobile physical hardware run unverified*), and Prometheus/Alertmanager/Grafana monitoring.
+- **Proposed Architecture Designs (Milestone 7 — Not Deployed):**
+  - Production cloud deployment, peak-hour autoscaling, and multi-region DR: [docs/DEPLOYMENT_SCALING.md](DEPLOYMENT_SCALING.md)
+  - Secure legacy on-premises Java API integration (ACL): [docs/LEGACY_JAVA_INTEGRATION.md](LEGACY_JAVA_INTEGRATION.md)
+  - Presentation handoff & live demo runbook: [docs/PRESENTATION_HANDOFF.md](PRESENTATION_HANDOFF.md)
+  - Editable Mermaid + vector SVG diagrams (`01`–`10`): [docs/diagrams/](diagrams/)

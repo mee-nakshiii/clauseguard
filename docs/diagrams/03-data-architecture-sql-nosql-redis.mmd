@@ -1,0 +1,38 @@
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#F5F7FA', 'primaryTextColor': '#14283F', 'primaryBorderColor': '#14283F', 'lineColor': '#475569', 'fontFamily': 'Inter, Arial, sans-serif'}}}%%
+flowchart TD
+  classDef sql fill:#FFFFFF,stroke:#14283F,stroke-width:2px,color:#14283F
+  classDef nosql fill:#E6F4F1,stroke:#0D9488,stroke-width:2px,color:#14283F
+  classDef cache fill:#F5F7FA,stroke:#475569,stroke-width:2px,color:#14283F
+
+  BFF["services/bff (Compensating Dual-Store Coordination) [IMPLEMENTED]"]:::cache
+
+  subgraph PostgreSQL["PostgreSQL 16 (Relational Source of Truth)"]
+    Org["users, organizations,\norganization_memberships"]:::sql
+    Core["vendors, contracts,\nrenewal_deadlines"]:::sql
+    Gov["clause_review_checklists,\napproval_requests, notifications"]:::sql
+    Audit["audit_events, processed_events"]:::sql
+    Org --> Core
+    Core --> Gov
+  end
+
+  subgraph MongoDB["MongoDB 7 Replica Set rs0 (Document Store)"]
+    Ext["extracted_documents\n(Per-page text array)"]:::nosql
+    Ana["clause_analyses\n(Enterprise & ClauseLens AI results)"]:::nosql
+    Rev["review_data (Comments)\ncdc_checkpoints (Resume token)"]:::nosql
+    LensDocs["clauselens_documents\n(Strictly keyed by ownerUserId)"]:::nosql
+  end
+
+  subgraph RedisCache["Redis 7 Cache (60s TTL + SCAN Invalidation)"]
+    DashKey["cg:org:{orgId}:dashboard:summary"]:::cache
+    DeadKey["cg:org:{orgId}:deadlines:upcoming:{days}"]:::cache
+  end
+
+  PDF["Protected Local PDFs\nstorage/pdfs/{enterprise,clauselens}/{uuid}.pdf"]:::cache
+
+  BFF -->|"Transactions & RBAC"| Core
+  BFF -->|"mongo_document_id ref"| Ext
+  BFF -->|"Insert / Read Analyses"| Ana
+  BFF -->|"Isolated Personal Reads/Writes"| LensDocs
+  BFF -->|"Read/Invalidate Tenant Keys"| DashKey
+  BFF -->|"Read/Invalidate Tenant Keys"| DeadKey
+  BFF -->|"Write PDF First / Cleanup on Failure"| PDF

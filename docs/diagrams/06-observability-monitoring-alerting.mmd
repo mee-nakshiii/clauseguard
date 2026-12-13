@@ -1,0 +1,23 @@
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#F5F7FA', 'primaryTextColor': '#14283F', 'primaryBorderColor': '#14283F', 'lineColor': '#475569', 'fontFamily': 'Inter, Arial, sans-serif'}}}%%
+flowchart LR
+  classDef svc fill:#FFFFFF,stroke:#14283F,stroke-width:2px,color:#14283F
+  classDef obs fill:#E6F4F1,stroke:#0D9488,stroke-width:2px,color:#14283F
+  classDef alert fill:#FFF4E5,stroke:#B45309,stroke-width:2px,color:#7C2D12
+
+  subgraph Services["Instrumented Services [IMPLEMENTED]"]
+    BFF["BFF :4000\n/metrics/prometheus + Pino JSON"]:::svc
+    CDC["CDC Worker :9101\n/metrics/prometheus + /health"]:::svc
+    Worker["Event Worker :9102\n/metrics/prometheus + /health"]:::svc
+  end
+
+  subgraph ObsStack["Docker Observability Stack [IMPLEMENTED]"]
+    Prom["Prometheus v2.55.1\n127.0.0.1:9090\n10s Scrape + 7 Alert Rules"]:::obs
+    AM["Alertmanager v0.27.0\n127.0.0.1:9093\nlocal-ops-ui Receiver"]:::alert
+    Graf["Grafana OSS 11.4.0\n127.0.0.1:3000\nClauseGuard Operations (11 Panels)"]:::obs
+  end
+
+  Prom -->|"Scrape host.docker.internal:4000"| BFF
+  Prom -->|"Scrape host.docker.internal:9101"| CDC
+  Prom -->|"Scrape host.docker.internal:9102"| Worker
+  Prom -->|"Firing Infrastructure Alerts"| AM
+  Graf -->|"PromQL Proxy (http://prometheus:9090)"| Prom

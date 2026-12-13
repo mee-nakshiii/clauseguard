@@ -18,6 +18,8 @@ mongo-keyfile
 
 # Protected local PDF uploads & runtime storage
 storage/
+!apps/mobile/src/storage/
+!apps/mobile/src/storage/tokenStorage.ts
 uploads/
 tmp/
 

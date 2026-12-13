@@ -2,14 +2,20 @@
 
 This document details ClauseGuard's Milestone 5 automated code quality checks, static/secret/dependency security scans, targeted security hardening, and GitHub Actions CI configuration.
 
-> **Verification Boundary:** ClauseGuard's automated quality and security checks have been verified **locally** on Windows 11 + Docker Desktop. GitHub Actions remote workflow execution in `.github/workflows/ci.yml` is configured and ready, and will run on GitHub-hosted Ubuntu runners when committed and pushed to `main` or a pull request. The application has **not** undergone external penetration testing or formal production certification.
+> **Verification Boundary:** ClauseGuard's automated quality and security checks have been verified **locally** on Windows 11 + Docker Desktop. Remote GitHub Actions runs **#1 (`6733b08`)** and **#2 (`931c6c2`)** on `ubuntu-latest` produced:
+> - `Automated Unit & Integration Tests`: **PASSED**
+> - `Security Scans (Semgrep, Gitleaks, npm audit)`: **PASSED**
+> - `Code Quality (ESLint & TypeScript)`: **FAILED** (`Cannot find module './src/storage/tokenStorage'` because `.gitignore` rule `storage/` accidentally excluded `apps/mobile/src/storage/tokenStorage.ts`)
+> - `Build Verification`: **SKIPPED** (due to `needs: [code_quality]`)
+>
+> Both the `.gitignore` exception for `apps/mobile/src/storage/tokenStorage.ts` and GitHub Actions `v7` (Node 24 action runtime, preserving Node 22 app runtime) upgrades have been applied locally; a full passing remote CI run will only be claimed after committing, pushing, and verifying the next GitHub Actions run. The application has **not** undergone external penetration testing or formal production certification.
 
 ---
 
 ## 1. GitHub Actions CI Pipeline (`.github/workflows/ci.yml`)
 
 - **Triggers:** `push` (`main`), `pull_request` (`main`), and `workflow_dispatch`.
-- **Permissions:** Top-level `permissions: { contents: read }` (least privilege).
+- **Permissions & Runner Runtimes:** Top-level `permissions: { contents: read }` (least privilege); uses `actions/checkout@v7`, `actions/setup-node@v7`, and `actions/upload-artifact@v7` (`node24` action wrapper runtime, eliminating Node.js 20 deprecation warnings) while building/testing ClauseGuard on **Node.js 22**.
 - **Jobs:**
   1. **`code_quality`:** Runs `npm ci`, `npm run build:packages`, `npm run lint` (`eslint .`), and `npm run typecheck` across all 12 npm workspaces (`domain`, `api-client`, `ai-core`, `bff`, `cdc-worker`, `event-worker`, `web-shell`, 4 MFEs, `mobile`).
   2. **`automated_tests`:** Starts disposable Postgres, MongoDB replica set (`rs0` via `mongo-init`), Redis, and RabbitMQ containers via `docker compose up -d --wait`, runs `npm run infra:health`, `npm run bff:migrate`, and `npm test` (using ephemeral CI-only secrets and `GEMINI_API_KEY=''` so deterministic fallback & unit/integration suites run without live paid API keys), tears down containers with `docker compose down -v`, and uploads `ci-test-output.log`.

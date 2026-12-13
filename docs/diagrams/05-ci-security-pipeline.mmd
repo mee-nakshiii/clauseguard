@@ -1,0 +1,32 @@
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#F5F7FA', 'primaryTextColor': '#14283F', 'primaryBorderColor': '#14283F', 'lineColor': '#475569', 'fontFamily': 'Inter, Arial, sans-serif'}}}%%
+flowchart LR
+  classDef trigger fill:#14283F,stroke:#14283F,color:#FFFFFF
+  classDef job fill:#FFFFFF,stroke:#0D9488,stroke-width:2px,color:#14283F
+  classDef sec fill:#E6F4F1,stroke:#14283F,stroke-width:2px,color:#14283F
+
+  Trigger["GitHub Actions Trigger\npush/PR to main + workflow_dispatch\npermissions: contents: read\n[CONFIGURED; LOCALLY VERIFIED]"]:::trigger
+
+  subgraph Job1["Job 1: code_quality"]
+    J1["npm ci + build:packages\nnpm run lint (ESLint 10)\nnpm run typecheck (12 workspaces)"]:::job
+  end
+
+  subgraph Job2["Job 2: automated_tests"]
+    J2["docker compose up -d --wait\n(PG, Mongo rs0, Redis, RMQ)\nbff:migrate + npm test\n(Fallback AI mode, no live key)"]:::job
+  end
+
+  subgraph Job3["Job 3: security_scanning"]
+    J3["Semgrep (.semgrep.yml + registry)\nGitleaks (.gitleaks.toml, redact)\nnpm audit --audit-level=high"]:::sec
+  end
+
+  subgraph Job4["Job 4: build_verification"]
+    J4["npm run build:services\nnpm run web:build (Shell + 4 MFEs)\nExpo Web + Android/iOS .hbc"]:::job
+  end
+
+  Artifacts["Sanitized CI Artifacts\nci-test-output.log\nsemgrep-report.json\ngitleaks-report.json\nnpm-audit-report.json"]:::sec
+
+  Trigger --> Job1
+  Trigger --> Job2
+  Trigger --> Job3
+  Job1 --> Job4
+  Job2 --> Artifacts
+  Job3 --> Artifacts

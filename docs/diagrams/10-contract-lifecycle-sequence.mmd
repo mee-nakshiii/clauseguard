@@ -1,0 +1,33 @@
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#F5F7FA', 'primaryTextColor': '#14283F', 'primaryBorderColor': '#14283F', 'actorBkg': '#14283F', 'actorTextColor': '#FFFFFF', 'signalColor': '#334155', 'noteBkgColor': '#E6F4F1', 'noteTextColor': '#14283F', 'fontFamily': 'Inter, Arial, sans-serif'}}}%%
+sequenceDiagram
+  autonumber
+  participant User as Enterprise User / Reviewer
+  participant Shell as Web Shell / Vault / Review
+  participant BFF as REST BFF (:4000)
+  participant PG as PostgreSQL 16
+  participant Mongo as MongoDB (rs0)
+  participant AI as Gemini API (@clauseguard/ai-core)
+  participant CDC as CDC & Event Workers
+
+  Note over User,CDC: Contract Lifecycle Sequence [IMPLEMENTED]
+  User->>Shell: Upload Contract PDF & Metadata
+  Shell->>BFF: POST /api/v1/contracts/:id/document (Bearer JWT)
+  BFF->>BFF: Validate %PDF- + size, extract pages (unpdf)
+  BFF->>Mongo: Insert extracted_documents
+  BFF->>PG: Update contract + audit_events (CONTRACT_PDF_UPLOADED)
+  BFF-->>Shell: 201 Created
+
+  User->>Shell: Trigger Live AI Analysis
+  Shell->>BFF: POST /api/v1/contracts/:id/analyze
+  BFF->>AI: Analyze untrusted pages (structured JSON + retries)
+  AI-->>BFF: Findings + suggested metadata & checklists
+  BFF->>BFF: Verify excerpts against page text
+  BFF->>Mongo: Insert clause_analyses (NEVER auto-approves)
+  Mongo-->>CDC: Oplog Change Stream -> RabbitMQ -> processed_events + cache invalidation
+  BFF-->>Shell: 201 Analysis + Citations + Disclaimer
+
+  User->>Shell: Legal / Finance / Owner Reviews & Approves
+  Shell->>BFF: POST /api/v1/approvals/:id/decision
+  BFF->>PG: Enforce role == required_role, update status & audit_events
+  BFF-->>CDC: Publish contract.approval.decided
+  CDC->>PG: Scheduled 60/30/15-day sweep -> deduped notifications

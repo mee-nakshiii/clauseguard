@@ -1,12 +1,12 @@
 # ClauseGuard — Observability, Structured Logging, Metrics & Alerting
 
-> **Verification Scope:** All logging, metrics, Prometheus target scrapes, Grafana provisioning, and alert firing/recovery were verified locally against running BFF, CDC worker, Event worker, Docker Compose core infrastructure, and the lightweight observability stack on Windows 11 + Docker Desktop. GitHub Actions CI (`ci.yml`) validates code quality, builds, and automated tests independently.
+> **Verification Scope:** All logging, metrics, Prometheus target scrapes, Grafana provisioning, and alert firing/recovery were verified locally against running BFF, CDC worker, Event worker, Docker Compose core infrastructure, and the lightweight observability stack on Windows 11 + Docker Desktop. Automated CI tests pass remotely (`6733b08`/`931c6c2`), while full remote `code_quality` + `build_verification` completion awaits re-running GitHub Actions after the `.gitignore` fix.
 
 ---
 
 ## 1. Observability Architecture
 
-ClauseGuard pairs three lightweight, self-hosted observability containers defined in [docker-compose.observability.yml](../../docker-compose.observability.yml) with instrumentation across the REST BFF (`services/bff`) and both background workers (`services/cdc-worker` and `services/event-worker`):
+ClauseGuard pairs three lightweight, self-hosted observability containers defined in [docker-compose.observability.yml](../docker-compose.observability.yml) with instrumentation across the REST BFF (`services/bff`) and both background workers (`services/cdc-worker` and `services/event-worker`):
 
 | Component | Endpoint / UI | Host Port | Role |
 | --- | --- | --- | --- |
@@ -29,10 +29,10 @@ ClauseGuard pairs three lightweight, self-hosted observability containers define
 
 All three backend Node.js services emit Pino JSON logs with ISO-8601 timestamps, string severity levels (`level`), and explicit `service` identifiers (`clauseguard-bff`, `clauseguard-cdc-worker`, `clauseguard-event-worker`):
 
-- **Request ID (`X-Request-Id`):** Assigned/propagated per HTTP request in [requestId.ts](../../services/bff/src/middleware/requestId.ts) and attached to every `pino-http` access log, error log, and PostgreSQL `audit_events.request_id`.
+- **Request ID (`X-Request-Id`):** Assigned/propagated per HTTP request in [requestId.ts](../services/bff/src/middleware/requestId.ts) and attached to every `pino-http` access log, error log, and PostgreSQL `audit_events.request_id`.
 - **Async Correlation IDs:**
-  - BFF-emitted RabbitMQ events (`contract.created`, `contract.document.uploaded`, `contract.approval.requested`, `contract.approval.decided`) carry `req.requestId` in both the JSON payload (`correlationId`) and AMQP `correlationId` / `messageId` properties ([rabbitmq/client.ts](../../services/bff/src/db/rabbitmq/client.ts)).
-  - MongoDB Change Streams CDC events set `correlationId = contractId || documentId` in payload metadata and AMQP properties ([cdc-worker/src/index.ts](../../services/cdc-worker/src/index.ts)).
+  - BFF-emitted RabbitMQ events (`contract.created`, `contract.document.uploaded`, `contract.approval.requested`, `contract.approval.decided`) carry `req.requestId` in both the JSON payload (`correlationId`) and AMQP `correlationId` / `messageId` properties ([rabbitmq/client.ts](../services/bff/src/db/rabbitmq/client.ts)).
+  - MongoDB Change Streams CDC events set `correlationId = contractId || documentId` in payload metadata and AMQP properties ([cdc-worker/src/index.ts](../services/cdc-worker/src/index.ts)).
   - Event worker extracts `correlationId`, logs `eventType`, `eventId`, `correlationId`, `durationMs`, and `status` (`success | duplicate | retry | failure`), and preserves `correlationId` across retries, DLQ routing, and `deadline.reminder.triggered` events.
 - **Redaction Policy:** Sensitive paths (`req.headers.authorization`, `req.headers.cookie`, `*.password`, `*.passwordHash`, `*.token`, `*.jwt`, `*.apiKey`, `*.secret`, `*.prompt`, `*.documentText`, `*.extractedText`, `*.rawText`, `*.originalText`, `*.excerpt`, `*.pages`) are redacted to `[REDACTED]`.
 

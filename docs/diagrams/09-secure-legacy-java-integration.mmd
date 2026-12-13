@@ -1,0 +1,29 @@
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#F5F7FA', 'primaryTextColor': '#14283F', 'primaryBorderColor': '#14283F', 'lineColor': '#475569', 'fontFamily': 'Inter, Arial, sans-serif'}}}%%
+flowchart LR
+  classDef cloud fill:#E6F4F1,stroke:#0D9488,stroke-width:2px,color:#14283F
+  classDef acl fill:#14283F,stroke:#14283F,color:#FFFFFF
+  classDef onprem fill:#FFFFFF,stroke:#475569,stroke-width:2px,color:#14283F
+  classDef tunnel fill:#FFF4E5,stroke:#B45309,stroke-width:2px,color:#7C2D12
+
+  subgraph CloudVPC["ClauseGuard Cloud VPC [PROPOSED]"]
+    CG[("PostgreSQL + MongoDB + S3\n(Isolated Enterprise Tenant Data)")]:::cloud
+    RMQ[["RabbitMQ + Legacy Sync DLQ\n(Idempotency + Retries)"]]:::cloud
+    ACL["Legacy Integration Adapter\nAnti-Corruption Layer\nZod Validation + Circuit Breaker"]:::acl
+    Secrets["AWS Secrets Manager\nOAuth2 + mTLS Certs"]:::cloud
+  end
+
+  Tunnel["Hybrid Security Boundary\nIPsec VPN / Direct Connect\nTLS 1.3 + mTLS + IP Allowlist"]:::tunnel
+
+  subgraph OnPrem["On-Premises Enterprise Network [PROPOSED]"]
+    Proxy["Enterprise Reverse Proxy / DMZ\nNo Direct DB Access from Cloud"]:::onprem
+    JavaProc["Java Procurement System (REST)\n/api/vendors + /api/contracts/*/status"]:::onprem
+    JavaArch["Java Contract Archive (REST / SOAP)\n/api/contracts + .../document"]:::onprem
+  end
+
+  Secrets --> ACL
+  ACL <-->|"Incremental Pull & Status Push"| RMQ
+  ACL <-->|"Mapped IDs + Untrusted PDF Intake"| CG
+  ACL <-->|"OAuth2 Client Credentials + mTLS"| Tunnel
+  Tunnel <--> Proxy
+  Proxy <--> JavaProc
+  Proxy <--> JavaArch

@@ -1,0 +1,27 @@
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#F5F7FA', 'primaryTextColor': '#14283F', 'primaryBorderColor': '#14283F', 'lineColor': '#475569', 'fontFamily': 'Inter, Arial, sans-serif'}}}%%
+flowchart LR
+  classDef core fill:#14283F,stroke:#14283F,color:#FFFFFF
+  classDef worker fill:#E6F4F1,stroke:#0D9488,stroke-width:2px,color:#14283F
+  classDef infra fill:#FFFFFF,stroke:#475569,stroke-width:1.5px,color:#14283F
+
+  BFF["services/bff\nHTTP Request + X-Request-Id"]:::core
+  Mongo[("MongoDB 7 (rs0)\nextracted_documents\nclause_analyses\nclauselens_documents")]:::infra
+
+  CDC["services/cdc-worker (:9101)\ndb.watch() Change Streams\nPersist resumeToken in cdc_checkpoints"]:::worker
+  RMQ[["RabbitMQ Exchange\nclauseguard.events (topic)"]]:::infra
+  Queue[["clauseguard.event-worker.queue\nBindings: cdc.# and contract.#"]]:::infra
+  DLQ[["clauseguard.event-worker.dlq\nAfter 3 retries"]]:::infra
+
+  Worker["services/event-worker (:9102)\nConsume + Evaluate 60/30/15d Deadlines"]:::worker
+  PG[("PostgreSQL 16\nprocessed_events (ON CONFLICT DO NOTHING)\nnotifications (dedup_key) + audit_events")]:::infra
+  Redis[("Redis 7\nInvalidate Org Cache")]:::infra
+
+  BFF -->|"App Events: contract.*\n(with correlationId)"| RMQ
+  BFF -->|"Write Docs/Analyses"| Mongo
+  Mongo -->|"Database Oplog (Genuine CDC)"| CDC
+  CDC -->|"Metadata-Only cdc.* Events\n(No Raw Text)"| RMQ
+  RMQ --> Queue
+  Queue --> Worker
+  Worker -->|"Idempotent Gate & Reminders"| PG
+  Worker -->|"SCAN Delete Org Keys"| Redis
+  Worker -->|"Poison Message"| DLQ

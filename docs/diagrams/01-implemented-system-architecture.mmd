@@ -1,0 +1,46 @@
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#F5F7FA', 'primaryTextColor': '#14283F', 'primaryBorderColor': '#14283F', 'lineColor': '#475569', 'secondaryColor': '#E6F4F1', 'tertiaryColor': '#FFFFFF', 'fontFamily': 'Inter, Arial, sans-serif'}}}%%
+flowchart LR
+  classDef implemented fill:#F5F7FA,stroke:#14283F,stroke-width:2px,color:#14283F
+  classDef teal fill:#E6F4F1,stroke:#0D9488,stroke-width:2px,color:#14283F
+  classDef store fill:#FFFFFF,stroke:#475569,stroke-width:1.5px,color:#0F172A
+
+  subgraph Clients["Clients [IMPLEMENTED]"]
+    Web["Web Shell + 4 Vite MFEs\n:5173 to :5177"]:::implemented
+    Mobile["Expo Mobile App\nAndroid / iOS / Web :8081"]:::implemented
+  end
+
+  subgraph Shared["Shared Packages [IMPLEMENTED]"]
+    Pkgs["@clauseguard/domain\n@clauseguard/api-client\n@clauseguard/ai-core"]:::store
+  end
+
+  BFF["REST BFF\nservices/bff :4000\nJWT + RBAC + Pino + Metrics"]:::teal
+
+  subgraph Infra["Docker Compose Data & Messaging [IMPLEMENTED]"]
+    PG[("PostgreSQL 16\nOrgs, Contracts, Approvals,\nDeadlines, Audits")]:::store
+    Mongo[("MongoDB 7 (rs0)\nPages, Clause Analyses,\nClauseLens Docs")]:::store
+    Redis[("Redis 7\nDashboard & Deadline Cache")]:::store
+    RMQ[["RabbitMQ 3.13\nclauseguard.events"]]:::store
+    PDFS["Protected Local PDFs\n./storage/pdfs"]:::store
+  end
+
+  subgraph Workers["Background Workers & External AI [IMPLEMENTED]"]
+    CDC["CDC Worker :9101\ndb.watch() Change Streams"]:::teal
+    Worker["Event Worker :9102\nIdempotency + 60/30/15d"]:::teal
+    Gemini["External Gemini API\ngemini-3.5-flash-lite"]:::implemented
+  end
+
+  Web -->|"REST + JWT"| BFF
+  Mobile -->|"REST + JWT"| BFF
+  Web -.-> Pkgs
+  Mobile -.-> Pkgs
+  BFF --> PG
+  BFF --> Mongo
+  BFF --> Redis
+  BFF --> PDFS
+  BFF -->|"contract.* events"| RMQ
+  BFF --> Gemini
+  Mongo -->|"Oplog Change Streams"| CDC
+  CDC -->|"cdc.* metadata events"| RMQ
+  RMQ --> Worker
+  Worker --> PG
+  Worker --> Redis
