@@ -61,12 +61,23 @@ if (!parsed.success) {
   process.exit(1);
 }
 
-if (
-  parsed.data.NODE_ENV === 'production' &&
-  parsed.data.JWT_SECRET.includes('dev-only')
-) {
-  console.error('FATAL: Refusing to start in production with development JWT_SECRET.');
-  process.exit(1);
+if (parsed.data.NODE_ENV === 'production') {
+  if (parsed.data.JWT_SECRET.includes('dev-only')) {
+    console.error('FATAL: Refusing to start in production with development JWT_SECRET.');
+    process.exit(1);
+  }
+  const prodSecretCheck = [
+    ['DATABASE_URL', parsed.data.DATABASE_URL],
+    ['MONGODB_URI', parsed.data.MONGODB_URI],
+    ['REDIS_URL', parsed.data.REDIS_URL],
+    ['RABBITMQ_URL', parsed.data.RABBITMQ_URL],
+  ] as const;
+  for (const [key, value] of prodSecretCheck) {
+    if (value.includes('_dev_password')) {
+      console.error(`FATAL: Refusing to start in production with default development credential in ${key}.`);
+      process.exit(1);
+    }
+  }
 }
 
 const resolvedStorageDir = path.isAbsolute(parsed.data.PDF_STORAGE_DIR)

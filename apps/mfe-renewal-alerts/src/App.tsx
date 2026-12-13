@@ -30,7 +30,6 @@ export const RenewalAlertsApp: React.FC<MfeMountProps> = ({
 
   const [daysWindow, setDaysWindow] = useState(90);
   const [deadlines, setDeadlines] = useState<RenewalDeadline[]>([]);
-  const [cacheStatus, setCacheStatus] = useState<string>('');
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +43,6 @@ export const RenewalAlertsApp: React.FC<MfeMountProps> = ({
         client.listNotifications(),
       ]);
       setDeadlines(dlRes.deadlines);
-      setCacheStatus(dlRes.cacheStatus || '');
       setNotifications(nRes.notifications);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load renewal deadlines.');

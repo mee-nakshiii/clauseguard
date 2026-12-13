@@ -1,0 +1,29 @@
+title = "ClauseGuard Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Exclude generated artifacts and clearly labeled local development placeholders"
+paths = [
+  '''^package-lock\.json$''',
+  '''^node_modules/''',
+  '''^dist/''',
+  '''^\.expo/''',
+  '''^\.vite/''',
+  '''^storage/''',
+  '''^demo/pdfs/''',
+]
+
+regexes = [
+  '''replace-with-32-plus-char-random-secret''',
+  '''dev-only-jwt-secret-change-in-production-32chars''',
+  '''clauseguard_dev_password''',
+  '''clauseguard_mongo_dev_password''',
+  '''clauseguard_redis_dev_password''',
+  '''clauseguard_rmq_dev_password''',
+  '''clauseguard-local-dev-replica-key-change-in-production''',
+  '''DemoPassword123!''',
+  '''test-only-jwt-secret-32chars''',
+  '''test-gemini-key-unused''',
+]

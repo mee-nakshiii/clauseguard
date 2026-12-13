@@ -182,7 +182,7 @@ export const ContractVaultApp: React.FC<MfeMountProps> = ({
   const [newVendorName, setNewVendorName] = useState('');
   const [newVendorCategory, setNewVendorCategory] = useState('SaaS');
   const [savingContract, setSavingContract] = useState(false);
-  const [form, setForm] = useState({
+  const [form, setForm] = useState(() => ({
     vendorId: '',
     title: '',
     contractNumber: '',
@@ -195,7 +195,7 @@ export const ContractVaultApp: React.FC<MfeMountProps> = ({
     expiryDate: new Date(Date.now() + 180 * 86400000).toISOString().slice(0, 10),
     autoRenew: true,
     noticePeriodDays: '30',
-  });
+  }));
 
   // Sync incoming navigation contractId from shell
   useEffect(() => {

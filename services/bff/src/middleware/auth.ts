@@ -19,6 +19,7 @@ export interface EnterpriseContext {
 }
 
 declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
       authUser?: AuthUser;
@@ -35,7 +36,10 @@ export function signAuthToken(user: { id: string; email: string; defaultRole: Ro
       defaultRole: user.defaultRole,
     } satisfies JwtClaims,
     config.JWT_SECRET,
-    { expiresIn: config.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'] }
+    {
+      algorithm: 'HS256',
+      expiresIn: config.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'],
+    }
   );
 }
 
@@ -95,7 +99,7 @@ export async function requireAuth(
   const token = header.slice('Bearer '.length).trim();
   let claims: JwtClaims;
   try {
-    claims = jwt.verify(token, config.JWT_SECRET) as JwtClaims;
+    claims = jwt.verify(token, config.JWT_SECRET, { algorithms: ['HS256'] }) as JwtClaims;
   } catch {
     return next(new AppError(401, 'INVALID_TOKEN', 'Authentication token is invalid or expired'));
   }

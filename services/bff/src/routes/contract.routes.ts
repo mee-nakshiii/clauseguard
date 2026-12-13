@@ -199,35 +199,29 @@ contractRouter.post('/', validateBody(CreateContractSchema), async (req, res) =>
 
 contractRouter.get('/', async (req, res) => {
   const orgId = req.enterprise!.organizationId;
-  const status = typeof req.query.status === 'string' ? req.query.status.trim() : null;
-  const department = typeof req.query.department === 'string' ? req.query.department.trim() : null;
-  const search = typeof req.query.search === 'string' ? req.query.search.trim() : null;
-
-  const params: unknown[] = [orgId];
-  const conditions = ['c.organization_id = $1'];
-
-  if (status) {
-    params.push(status);
-    conditions.push(`c.status = $${params.length}`);
-  }
-  if (department) {
-    params.push(department);
-    conditions.push(`LOWER(c.department) = LOWER($${params.length})`);
-  }
-  if (search) {
-    params.push(`%${search}%`);
-    conditions.push(
-      `(c.title ILIKE $${params.length} OR c.contract_number ILIKE $${params.length} OR v.name ILIKE $${params.length})`
-    );
-  }
+  const status =
+    typeof req.query.status === 'string' && req.query.status.trim().length > 0
+      ? req.query.status.trim()
+      : null;
+  const department =
+    typeof req.query.department === 'string' && req.query.department.trim().length > 0
+      ? req.query.department.trim()
+      : null;
+  const searchPattern =
+    typeof req.query.search === 'string' && req.query.search.trim().length > 0
+      ? `%${req.query.search.trim()}%`
+      : null;
 
   const result = await pool.query(
     `SELECT c.*, v.name AS vendor_name
      FROM contracts c
      JOIN vendors v ON v.id = c.vendor_id
-     WHERE ${conditions.join(' AND ')}
+     WHERE c.organization_id = $1
+       AND ($2::text IS NULL OR c.status = $2)
+       AND ($3::text IS NULL OR LOWER(c.department) = LOWER($3))
+       AND ($4::text IS NULL OR c.title ILIKE $4 OR c.contract_number ILIKE $4 OR v.name ILIKE $4)
      ORDER BY c.cancellation_notice_deadline ASC, c.created_at DESC`,
-    params
+    [orgId, status, department, searchPattern]
   );
 
   res.json({ contracts: result.rows.map(mapContract) });

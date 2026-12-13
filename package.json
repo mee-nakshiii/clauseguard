@@ -40,12 +40,18 @@
     "mobile:export:bundles": "npm run build:packages && npm run export:bundles --workspace=@clauseguard/mobile",
     "typecheck": "npm run typecheck --workspace=@clauseguard/domain --workspace=@clauseguard/api-client --workspace=@clauseguard/ai-core --workspace=@clauseguard/bff --workspace=@clauseguard/cdc-worker --workspace=@clauseguard/event-worker --workspace=@clauseguard/web-shell --workspace=@clauseguard/mfe-contract-vault --workspace=@clauseguard/mfe-review-approval --workspace=@clauseguard/mfe-renewal-alerts --workspace=@clauseguard/mfe-clauselens --workspace=@clauseguard/mobile",
     "test": "npm run build:packages && npm run test --workspaces --if-present",
-    "lint": "npm run lint --workspaces --if-present"
+    "lint": "eslint .",
+    "security:audit": "npm audit --audit-level=high"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/node": "^22.15.0",
     "concurrently": "^10.1.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
     "tsx": "^4.23.15",
-    "typescript": "~5.9.3"
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.75.0"
   }
 }

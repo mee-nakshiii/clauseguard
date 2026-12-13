@@ -1,0 +1,202 @@
+name: ClauseGuard CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: clauseguard-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  code_quality:
+    name: Code Quality (ESLint & TypeScript)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build shared packages for typecheck
+        run: npm run build:packages
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run TypeScript typechecks across all 12 workspaces
+        run: npm run typecheck
+
+  automated_tests:
+    name: Automated Unit & Integration Tests
+    runs-on: ubuntu-latest
+    env:
+      NODE_ENV: test
+      JWT_SECRET: ci-only-ephemeral-jwt-secret-min-32-chars
+      DATABASE_URL: postgresql://clauseguard:ci_postgres_pass@localhost:5432/clauseguard
+      POSTGRES_USER: clauseguard
+      POSTGRES_PASSWORD: ci_postgres_pass
+      POSTGRES_DB: clauseguard
+      MONGODB_URI: mongodb://clauseguard_mongo:ci_mongo_pass@localhost:27017/clauseguard?authSource=admin&replicaSet=rs0&directConnection=true
+      MONGO_INITDB_ROOT_USERNAME: clauseguard_mongo
+      MONGO_INITDB_ROOT_PASSWORD: ci_mongo_pass
+      MONGO_REPLICA_KEY: ci-only-replica-key-not-for-production
+      REDIS_URL: redis://:ci_redis_pass@localhost:6379
+      REDIS_PASSWORD: ci_redis_pass
+      RABBITMQ_URL: amqp://clauseguard_rmq:ci_rmq_pass@localhost:5672/clauseguard
+      RABBITMQ_DEFAULT_USER: clauseguard_rmq
+      RABBITMQ_DEFAULT_PASS: ci_rmq_pass
+      AI_PROVIDER: gemini
+      GEMINI_API_KEY: ''
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Start disposable Postgres, MongoDB replica set, Redis & RabbitMQ
+        run: docker compose up -d --wait postgres mongodb mongo-init redis rabbitmq
+
+      - name: Verify infrastructure readiness
+        run: npm run infra:health
+
+      - name: Build shared packages and services
+        run: npm run build:services
+
+      - name: Run PostgreSQL migrations
+        run: npm run bff:migrate
+
+      - name: Run unit & BFF integration tests
+        run: npm test 2>&1 | tee ci-test-output.log
+
+      - name: Tear down disposable CI containers
+        if: always()
+        run: docker compose down -v
+
+      - name: Upload sanitized test log artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: ci-test-output.log
+          retention-days: 7
+
+  security_scanning:
+    name: Security Scans (Semgrep, Gitleaks, npm audit)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full history for secret scanning
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Run Semgrep SAST
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/src" \
+            -w /src \
+            semgrep/semgrep:latest \
+            semgrep scan \
+            --metrics=off \
+            --disable-version-check \
+            --config .semgrep.yml \
+            --config p/typescript \
+            --config p/react \
+            --config p/secrets \
+            --exclude node_modules \
+            --exclude dist \
+            --exclude .expo \
+            --exclude .mf \
+            --exclude .vite \
+            --exclude storage \
+            --exclude demo/pdfs \
+            --json \
+            --output /src/semgrep-report.json \
+            --error
+
+      - name: Run Gitleaks secret detection (source & Git history)
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/repo" \
+            zricethezav/gitleaks:latest \
+            detect \
+            --source=/repo \
+            --config=/repo/.gitleaks.toml \
+            --redact \
+            --report-format=json \
+            --report-path=/repo/gitleaks-report.json
+
+      - name: Generate npm dependency vulnerability report
+        run: |
+          npm audit --json > npm-audit-report.json || true
+          npm run security:audit
+
+      - name: Upload security scan reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-reports
+          path: |
+            semgrep-report.json
+            gitleaks-report.json
+            npm-audit-report.json
+          retention-days: 14
+
+  build_verification:
+    name: Build Verification (Services, Web MFEs & Expo)
+    needs: [code_quality]
+    runs-on: ubuntu-latest
+    env:
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build backend services & shared packages
+        run: npm run build:services
+
+      - name: Build federated web shell & 4 microfrontend remotes
+        run: npm run web:build
+
+      - name: Export Expo Web production bundle
+        run: npm run mobile:export:web
+
+      - name: Export Expo Android & iOS Hermes JS bundles
+        run: npm run mobile:export:bundles

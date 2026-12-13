@@ -2,7 +2,7 @@
 
 AI-assisted vendor contract lifecycle management (**Enterprise Contract Management**, primary workspace) and accessible legal document understanding (**ClauseLens — Understand Before You Sign**, consumer-facing subsection).
 
-> **Current Status (Milestone 4B Implemented — Web + Mobile):**
+> **Current Status (Milestone 5 Implemented — CI, ESLint, SAST, Secret & Dependency Scanning):**
 > - **Implemented:**
 >   - Monorepo shared packages (`@clauseguard/domain`, `@clauseguard/api-client` with web and React Native adapters, `@clauseguard/ai-core` with bounded retries and verified Gemini fallback chain `gemini-3.5-flash-lite` -> `gemini-3.1-flash-lite`, `gemini-3.5-flash`).
 >   - Docker Compose infrastructure (PostgreSQL 16, MongoDB 7 replica set `rs0`, Redis 7, RabbitMQ 3.13).
@@ -13,8 +13,9 @@ AI-assisted vendor contract lifecycle management (**Enterprise Contract Manageme
 >     - `apps/mfe-renewal-alerts` (`:5176/assets/remoteEntry.js`)
 >     - `apps/mfe-clauselens` (`:5177/assets/remoteEntry.js`)
 >   - Cross-platform React Native + Expo SDK 58 Mobile Application (`apps/mobile`, `:8081`) using a single codebase for Android, iOS, and Expo web, sharing `@clauseguard/domain` and `@clauseguard/api-client` (with separate native mobile UI from the federated web MFEs).
+>   - Automated code quality & security pipeline: ESLint 10 (`eslint.config.mjs`), Semgrep custom SAST rules (`.semgrep.yml`), Gitleaks config (`.gitleaks.toml`), `npm run security:audit`, and GitHub Actions workflow (`.github/workflows/ci.yml`).
 >   - Three fictional multi-page demo PDFs in `demo/pdfs/` and a dev-only test-artifact cleanup script (`npm run db:cleanup-tests:dry-run`).
-> - **Pending (Milestones 5–6):** GitHub Actions CI and separate deployment scaling / legacy Java API integration docs.
+> - **Pending (Milestone 6):** Separate deployment scaling and legacy Java API integration architecture documents (`docs/DEPLOYMENT_SCALING.md`, `docs/LEGACY_JAVA_INTEGRATION.md`).
 
 ## Ports
 
@@ -65,9 +66,11 @@ AI-assisted vendor contract lifecycle management (**Enterprise Contract Manageme
    npm run web:preview
    ```
 7. Open `http://localhost:5173` in your browser.
-8. Run typechecks and automated tests:
+8. Run code quality, typechecks, security checks, and automated tests:
    ```powershell
+   npm run lint
    npm run typecheck
+   npm run security:audit
    npm run test
    ```
 
@@ -122,4 +125,5 @@ Created by `npm run bff:seed` (blocked when `NODE_ENV=production`). Password: `D
 - [BFF REST API Contracts](docs/API_CONTRACTS.md)
 - [MVP Implementation Plan](docs/IMPLEMENTATION_PLAN.md)
 - [Hackathon Evaluation Matrix](docs/EVALUATION_MATRIX.md)
+- [Security Controls, Automated Code Review & CI Pipeline](docs/SECURITY_AND_CI.md)
 - [Project Instructions & Safety Rules](AGENTS.md)

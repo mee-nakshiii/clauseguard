@@ -57,7 +57,7 @@ approvalRouter.post(
 
     const client = await pool.connect();
     let updatedRow: Record<string, unknown>;
-    let contractTitle = '';
+    let contractTitle: string;
     try {
       await client.query('BEGIN');
       const existing = await client.query(

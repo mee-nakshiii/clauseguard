@@ -1,0 +1,107 @@
+rules:
+  - id: clauseguard-no-sql-string-concat
+    patterns:
+      - pattern-either:
+          - pattern: "$DB.query(`...${$VAR}...`, ...)"
+          - pattern: "$DB.query($A + $B, ...)"
+    message: >
+      Avoid string interpolation or concatenation inside SQL queries.
+      Use parameterized $1, $2 placeholders cleanly.
+    languages: [typescript, javascript]
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: "CWE-89"
+
+  - id: clauseguard-no-exec-shell
+    patterns:
+      - pattern-either:
+          - pattern: "exec(...)"
+          - pattern: "execSync(...)"
+    paths:
+      include:
+        - services/
+        - packages/
+        - apps/
+    message: >
+      Avoid child_process shell execution inside application services or clients.
+    languages: [typescript, javascript]
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: "CWE-78"
+
+  - id: clauseguard-no-eval-or-new-function
+    patterns:
+      - pattern-either:
+          - pattern: "eval(...)"
+          - pattern: "new Function(...)"
+    message: >
+      Dynamic code evaluation is prohibited.
+    languages: [typescript, javascript]
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: "CWE-95"
+
+  - id: clauseguard-no-dangerously-set-innerhtml
+    pattern: "<$TAG dangerouslySetInnerHTML={...} />"
+    message: >
+      Do not render untrusted PDF or AI output via dangerouslySetInnerHTML.
+    languages: [typescript, javascript]
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: "CWE-79"
+
+  - id: clauseguard-no-weak-hash-in-services
+    patterns:
+      - pattern-either:
+          - pattern: "crypto.createHash('md5')"
+          - pattern: "crypto.createHash('sha1')"
+    paths:
+      include:
+        - services/
+        - packages/
+    message: >
+      Use scrypt or SHA-256+ instead of MD5/SHA-1.
+    languages: [typescript, javascript]
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: "CWE-328"
+
+  - id: clauseguard-no-jwt-ignore-expiration
+    pattern: "jwt.verify($TOKEN, $SECRET, { ..., ignoreExpiration: true, ... })"
+    message: >
+      JWT signature verification must enforce token expiration.
+    languages: [typescript, javascript]
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: "CWE-613"
+
+  - id: clauseguard-no-hardcoded-google-api-key
+    pattern-regex: "AIza[0-9A-Za-z\\-_]{35}"
+    message: >
+      Possible hardcoded Google/Gemini API key detected. Read credentials from environment variables only.
+    languages: [typescript, javascript, json, yaml]
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: "CWE-798"
+
+  - id: clauseguard-no-sensitive-doc-logging
+    patterns:
+      - pattern-either:
+          - pattern: "logger.info({ ..., pages: ..., ... }, ...)"
+          - pattern: "logger.info({ ..., documentText: ..., ... }, ...)"
+          - pattern: "logger.info({ ..., extractedText: ..., ... }, ...)"
+          - pattern: "logger.info({ ..., apiKey: ..., ... }, ...)"
+    message: >
+      Avoid logging full extracted PDF text or API credentials.
+    languages: [typescript, javascript]
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: "CWE-532"

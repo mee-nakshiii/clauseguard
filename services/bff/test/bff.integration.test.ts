@@ -113,7 +113,9 @@ test.after(async () => {
       await invalidateOrganizationCache(seedOrgId);
     }
   } finally {
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    if (server) {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
     await Promise.allSettled([pool.end(), closeMongo(), closeRedis(), closeRabbitMq()]);
   }
 });
