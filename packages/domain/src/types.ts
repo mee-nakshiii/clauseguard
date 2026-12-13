@@ -189,6 +189,15 @@ export interface ClauseLensDocumentSummary {
   createdAt: string;
 }
 
+export interface ClauseLensSampleSummary {
+  id: string;
+  title: string;
+  documentType: string;
+  fileName: string;
+  summary: string;
+  isFictionalDemo: true;
+}
+
 export interface ReviewComment {
   id: string;
   contractId: string;

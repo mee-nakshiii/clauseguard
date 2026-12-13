@@ -9,6 +9,7 @@ import type {
   ClauseLensAnalysisDto,
   ClauseLensDocumentSummary,
   ClauseLensQaDto,
+  ClauseLensSampleSummary,
   Contract,
   DashboardSummary,
   EnterpriseAnalysisDto,
@@ -352,6 +353,14 @@ export class ClauseGuardApiClient {
 
   listAuditEvents(): Promise<{ events: AuditEvent[] }> {
     return this.request('/api/v1/audit-events');
+  }
+
+  listClauseLensSamples(): Promise<{ samples: ClauseLensSampleSummary[] }> {
+    return this.request('/api/v1/clauselens/samples');
+  }
+
+  fetchClauseLensSamplePdfBlob(sampleId: string): Promise<Blob> {
+    return this.requestBlob(`/api/v1/clauselens/samples/${encodeURIComponent(sampleId)}/pdf`);
   }
 
   uploadClauseLensDocument(input: {

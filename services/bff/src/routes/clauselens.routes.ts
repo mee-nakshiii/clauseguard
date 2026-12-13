@@ -1,13 +1,17 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { Router } from 'express';
 import type { AiProvider } from '@clauseguard/ai-core';
 import {
   AnalyzeClauseLensSchema,
   AskClauseLensSchema,
   type ClauseLensDocumentSummary,
+  type ClauseLensSampleSummary,
   CreateClauseLensDocumentSchema,
   type ExtractionStatus,
 } from '@clauseguard/domain';
+import { config } from '../config.js';
 import {
   getClauseAnalysesCollection,
   getClauseLensDocumentsCollection,
@@ -26,6 +30,49 @@ import {
 
 export const clauselensRouter = Router();
 clauselensRouter.use(requireAuth);
+
+const DEMO_SAMPLES: ClauseLensSampleSummary[] = [
+  {
+    id: 'kaveri-bank-loan',
+    title: 'Kaveri Demo Bank Loan Agreement',
+    documentType: 'LOAN_AGREEMENT',
+    fileName: '03-kaveri-demo-bank-loan-agreement.pdf',
+    summary: 'Secured personal loan covering property collateral, variable interest resets, and prepayment fees.',
+    isFictionalDemo: true,
+  },
+  {
+    id: 'northwind-software',
+    title: 'Northwind Software Vendor Agreement',
+    documentType: 'GENERAL',
+    fileName: '01-northwind-software-vendor-agreement.pdf',
+    summary: 'Fictional software license with auto-renewal terms and a 60-day cancellation notice rule.',
+    isFictionalDemo: true,
+  },
+  {
+    id: 'contoso-cloud',
+    title: 'Contoso Cloud Services Agreement',
+    documentType: 'GENERAL',
+    fileName: '02-contoso-cloud-services-agreement.pdf',
+    summary: 'Fictional cloud services terms covering data residency, uptime exclusions, and liability caps.',
+    isFictionalDemo: true,
+  },
+];
+
+clauselensRouter.get('/samples', (_req, res) => {
+  res.json({ samples: DEMO_SAMPLES });
+});
+
+clauselensRouter.get('/samples/:sampleId/pdf', async (req, res) => {
+  const sample = DEMO_SAMPLES.find((s) => s.id === req.params.sampleId);
+  if (!sample) {
+    throw new AppError(404, 'CLAUSELENS_SAMPLE_NOT_FOUND', 'Requested sample document was not found.');
+  }
+  const filePath = path.join(config.REPO_ROOT, 'demo', 'pdfs', sample.fileName);
+  const buffer = await fs.readFile(filePath);
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${sample.fileName}"`);
+  res.send(buffer);
+});
 
 async function loadOwnedClauseLensDoc(
   docId: string,

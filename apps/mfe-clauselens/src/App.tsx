@@ -18,6 +18,7 @@ import type {
   ClauseLensAnalysisDto,
   ClauseLensDocumentSummary,
   ClauseLensQaDto,
+  ClauseLensSampleSummary,
   MfeMountProps,
 } from '@clauseguard/domain';
 
@@ -56,7 +57,9 @@ export const ClauseLensApp: React.FC<MfeMountProps> = ({
   );
 
   const [documents, setDocuments] = useState<ClauseLensDocumentSummary[]>([]);
+  const [samples, setSamples] = useState<ClauseLensSampleSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [loadingSampleId, setLoadingSampleId] = useState<string | null>(null);
   const [activeDoc, setActiveDoc] = useState<{
     id: string;
     title: string;
@@ -90,11 +93,16 @@ export const ClauseLensApp: React.FC<MfeMountProps> = ({
   const loadList = useCallback(async () => {
     setLoadingList(true);
     try {
-      const res = await client.listClauseLensDocuments();
+      const [res, samplesRes] = await Promise.all([
+        client.listClauseLensDocuments(),
+        client.listClauseLensSamples().catch(() => ({ samples: [] })),
+      ]);
       setDocuments(res.documents);
-      if (!selectedId && res.documents[0]) {
-        setSelectedId(res.documents[0].id);
-      }
+      setSamples(samplesRes.samples);
+      setSelectedId((prev) => {
+        if (prev && res.documents.some((d) => d.id === prev)) return prev;
+        return res.documents[0]?.id ?? null;
+      });
     } catch (err) {
       setBanner({
         type: 'red',
@@ -103,7 +111,7 @@ export const ClauseLensApp: React.FC<MfeMountProps> = ({
     } finally {
       setLoadingList(false);
     }
-  }, [client, selectedId]);
+  }, [client]);
 
   useEffect(() => {
     void loadList();
@@ -167,6 +175,55 @@ export const ClauseLensApp: React.FC<MfeMountProps> = ({
       });
     } finally {
       setUploading(false);
+    }
+  };
+
+  const handleUseSample = async (sample: ClauseLensSampleSummary) => {
+    setLoadingSampleId(sample.id);
+    setBanner(null);
+    try {
+      const blob = await client.fetchClauseLensSamplePdfBlob(sample.id);
+      const res = await client.uploadClauseLensDocument({
+        title: sample.title,
+        documentType: sample.documentType,
+        file: blob,
+        fileName: sample.fileName,
+      });
+      await loadList();
+      setSelectedId(res.document.id);
+      setAnalyzing(true);
+      try {
+        const analysisRes = await client.analyzeClauseLensDocument(res.document.id, language);
+        await Promise.all([loadDocumentDetail(res.document.id), loadList()]);
+        setBanner({
+          type: analysisRes.analysis.isLiveAi ? 'teal' : 'amber',
+          text: analysisRes.analysis.isLiveAi
+            ? `Sample "${sample.title}" uploaded and explained in ${formatLanguageLabel(language)}.`
+            : 'Sample uploaded. Live AI key not configured; deterministic fallback notice displayed.',
+        });
+      } catch (err) {
+        const friendlyReason =
+          err instanceof ApiClientError
+            ? err.message
+            : 'Sample uploaded, but AI explanation failed. Click Explain Document to retry.';
+        setBanner({
+          type: 'red',
+          text: `${formatLanguageLabel(language)} analysis failed: ${friendlyReason}`,
+          retryLang: language,
+        });
+      } finally {
+        setAnalyzing(false);
+      }
+    } catch (err) {
+      setBanner({
+        type: 'red',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Unable to load sample document through the upload pipeline.',
+      });
+    } finally {
+      setLoadingSampleId(null);
     }
   };
 
@@ -361,6 +418,41 @@ export const ClauseLensApp: React.FC<MfeMountProps> = ({
                 <Upload size={13} /> {uploading ? 'Uploading...' : 'Upload Document'}
               </button>
             </form>
+          </div>
+
+          <div className="cg-card">
+            <div className="cg-section-header">
+              <h2>Try a Sample Document</h2>
+            </div>
+            {samples.length === 0 ? (
+              <div className="cg-empty" style={{ padding: 12 }}>
+                No sample PDFs available.
+              </div>
+            ) : (
+              <div>
+                {samples.map((s) => (
+                  <div key={s.id} className="cg-list-row" style={{ alignItems: 'center' }}>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 600, fontSize: 12.5, color: 'var(--cg-navy)' }}>
+                        {s.title}
+                      </div>
+                      <div style={{ fontSize: 11.5, color: 'var(--cg-text-muted)', marginTop: 2 }}>
+                        {s.summary}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="cg-btn cg-btn-secondary cg-btn-sm"
+                      disabled={loadingSampleId !== null || uploading || analyzing}
+                      onClick={() => handleUseSample(s)}
+                      style={{ flexShrink: 0 }}
+                    >
+                      {loadingSampleId === s.id ? 'Loading...' : 'Try Sample'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="cg-card">
