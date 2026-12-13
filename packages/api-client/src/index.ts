@@ -34,6 +34,45 @@ export class ApiClientError extends Error {
   }
 }
 
+export interface ReactNativeUploadFile {
+  uri: string;
+  name: string;
+  type: string;
+}
+
+export type UploadablePdfInput = File | Blob | ReactNativeUploadFile;
+
+function isReactNativeUploadFile(value: UploadablePdfInput): value is ReactNativeUploadFile {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'uri' in value &&
+    typeof (value as ReactNativeUploadFile).uri === 'string'
+  );
+}
+
+function appendPdfToFormData(
+  form: FormData,
+  file: UploadablePdfInput,
+  fallbackName: string,
+  explicitFileName?: string
+) {
+  if (isReactNativeUploadFile(file)) {
+    // React Native FormData expects a 2-argument { uri, name, type } object
+    form.append('file', {
+      uri: file.uri,
+      name: explicitFileName || file.name || fallbackName,
+      type: file.type || 'application/pdf',
+    } as unknown as Blob);
+    return;
+  }
+
+  const inferredName =
+    explicitFileName ||
+    (typeof File !== 'undefined' && file instanceof File ? file.name : fallbackName);
+  form.append('file', file, inferredName);
+}
+
 export interface ClauseGuardClientOptions {
   baseUrl: string;
   getToken?: () => string | null | undefined;
@@ -52,6 +91,23 @@ export class ClauseGuardApiClient {
     this.getToken = options.getToken;
     this.getOrganizationId = options.getOrganizationId;
     this.onUnauthorized = options.onUnauthorized;
+  }
+
+  buildUrl(path: string): string {
+    return `${this.baseUrl}${path}`;
+  }
+
+  getAuthHeaders(): Record<string, string> {
+    const out: Record<string, string> = {};
+    const token = this.getToken?.();
+    if (token) {
+      out.Authorization = `Bearer ${token}`;
+    }
+    const orgId = this.getOrganizationId?.();
+    if (orgId) {
+      out['x-organization-id'] = orgId;
+    }
+    return out;
   }
 
   private buildHeaders(extra?: HeadersInit, hasJsonBody = false): Headers {
@@ -224,14 +280,14 @@ export class ClauseGuardApiClient {
 
   uploadContractPdf(
     contractId: string,
-    file: File | Blob,
+    file: UploadablePdfInput,
     fileName?: string
   ): Promise<{
     contract: Contract;
     extraction: { documentId: string; pageCount: number; extractionStatus: string };
   }> {
     const form = new FormData();
-    form.append('file', file, fileName || (file instanceof File ? file.name : 'contract.pdf'));
+    appendPdfToFormData(form, file, 'contract.pdf', fileName);
     return this.request(`/api/v1/contracts/${contractId}/document`, {
       method: 'POST',
       body: form,
@@ -366,18 +422,14 @@ export class ClauseGuardApiClient {
   uploadClauseLensDocument(input: {
     title: string;
     documentType: string;
-    file?: File | Blob;
+    file?: UploadablePdfInput;
     fileName?: string;
   }): Promise<{ document: ClauseLensDocumentSummary }> {
     const form = new FormData();
     form.append('title', input.title);
     form.append('documentType', input.documentType);
     if (input.file) {
-      form.append(
-        'file',
-        input.file,
-        input.fileName || (input.file instanceof File ? input.file.name : 'document.pdf')
-      );
+      appendPdfToFormData(form, input.file, 'document.pdf', input.fileName);
     }
     return this.request('/api/v1/clauselens/documents', {
       method: 'POST',

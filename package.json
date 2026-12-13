@@ -34,7 +34,11 @@
     "web:build": "npm run build:packages && npm run build --workspace=@clauseguard/web-shell --workspace=@clauseguard/mfe-contract-vault --workspace=@clauseguard/mfe-review-approval --workspace=@clauseguard/mfe-renewal-alerts --workspace=@clauseguard/mfe-clauselens",
     "web:dev": "npm run build:packages && concurrently -n SHELL,VAULT,REVIEW,RENEWAL,LENS -c cyan,blue,magenta,yellow,green \"npm run dev --workspace=@clauseguard/web-shell\" \"npm run dev --workspace=@clauseguard/mfe-contract-vault\" \"npm run dev --workspace=@clauseguard/mfe-review-approval\" \"npm run dev --workspace=@clauseguard/mfe-renewal-alerts\" \"npm run dev --workspace=@clauseguard/mfe-clauselens\"",
     "web:preview": "concurrently -n SHELL,VAULT,REVIEW,RENEWAL,LENS -c cyan,blue,magenta,yellow,green \"npm run preview --workspace=@clauseguard/web-shell\" \"npm run preview --workspace=@clauseguard/mfe-contract-vault\" \"npm run preview --workspace=@clauseguard/mfe-review-approval\" \"npm run preview --workspace=@clauseguard/mfe-renewal-alerts\" \"npm run preview --workspace=@clauseguard/mfe-clauselens\"",
-    "typecheck": "npm run typecheck --workspace=@clauseguard/domain --workspace=@clauseguard/api-client --workspace=@clauseguard/ai-core --workspace=@clauseguard/bff --workspace=@clauseguard/cdc-worker --workspace=@clauseguard/event-worker --workspace=@clauseguard/web-shell --workspace=@clauseguard/mfe-contract-vault --workspace=@clauseguard/mfe-review-approval --workspace=@clauseguard/mfe-renewal-alerts --workspace=@clauseguard/mfe-clauselens",
+    "mobile:start": "npm run start --workspace=@clauseguard/mobile",
+    "mobile:web": "npm run web --workspace=@clauseguard/mobile",
+    "mobile:export:web": "npm run build:packages && npm run export:web --workspace=@clauseguard/mobile",
+    "mobile:export:bundles": "npm run build:packages && npm run export:bundles --workspace=@clauseguard/mobile",
+    "typecheck": "npm run typecheck --workspace=@clauseguard/domain --workspace=@clauseguard/api-client --workspace=@clauseguard/ai-core --workspace=@clauseguard/bff --workspace=@clauseguard/cdc-worker --workspace=@clauseguard/event-worker --workspace=@clauseguard/web-shell --workspace=@clauseguard/mfe-contract-vault --workspace=@clauseguard/mfe-review-approval --workspace=@clauseguard/mfe-renewal-alerts --workspace=@clauseguard/mfe-clauselens --workspace=@clauseguard/mobile",
     "test": "npm run build:packages && npm run test --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present"
   },

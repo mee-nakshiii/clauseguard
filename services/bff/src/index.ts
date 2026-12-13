@@ -17,9 +17,10 @@ async function startServer() {
   await connectRabbitMq();
 
   const app = createApp();
-  const server = app.listen(config.BFF_PORT, () => {
+  const server = app.listen(config.BFF_PORT, config.BFF_HOST, () => {
     logger.info(
       {
+        host: config.BFF_HOST,
         port: config.BFF_PORT,
         env: config.NODE_ENV,
         aiProviderConfigured: app.locals.aiProvider.isConfigured(),

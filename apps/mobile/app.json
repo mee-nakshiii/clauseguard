@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "ClauseGuard",
+    "slug": "clauseguard",
+    "version": "0.1.0",
+    "orientation": "default",
+    "scheme": "clauseguard",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.clauseguard.mobile"
+    },
+    "android": {
+      "package": "com.clauseguard.mobile"
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-document-picker"
+    ]
+  }
+}
