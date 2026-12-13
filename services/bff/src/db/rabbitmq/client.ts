@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import amqp, { type Channel, type ChannelModel } from 'amqplib';
 import { config } from '../../config.js';
 import { logger } from '../../logger.js';
@@ -24,26 +25,55 @@ export async function connectRabbitMq(): Promise<void> {
   logger.info('Connected to RabbitMQ');
 }
 
-export function publishEvent(routingKey: string, payload: Record<string, unknown>): boolean {
+export function publishEvent(
+  routingKey: string,
+  payload: Record<string, unknown>,
+  correlationId?: string
+): boolean {
+  const eventId =
+    typeof payload.eventId === 'string' ? payload.eventId : `bff-${crypto.randomUUID()}`;
+  const resolvedCorrelationId =
+    correlationId ??
+    (typeof payload.correlationId === 'string' ? payload.correlationId : eventId);
+
   if (!channel) {
-    logger.warn({ routingKey }, 'RabbitMQ channel unavailable; skipping event publish');
+    metrics.recordEventPublished('failure');
+    logger.warn(
+      { eventType: routingKey, eventId, correlationId: resolvedCorrelationId, status: 'failure' },
+      'RabbitMQ channel unavailable; skipping event publish'
+    );
     return false;
   }
+
   const ok = channel.publish(
     EVENTS_EXCHANGE,
     routingKey,
     Buffer.from(
       JSON.stringify({
+        eventId,
+        correlationId: resolvedCorrelationId,
         routingKey,
         emittedAt: new Date().toISOString(),
         ...payload,
       })
     ),
-    { persistent: true, contentType: 'application/json' }
+    {
+      persistent: true,
+      contentType: 'application/json',
+      messageId: eventId,
+      correlationId: resolvedCorrelationId,
+    }
   );
-  if (ok) {
-    metrics.recordEventPublished();
-  }
+  metrics.recordEventPublished(ok ? 'success' : 'failure');
+  logger.info(
+    {
+      eventType: routingKey,
+      eventId,
+      correlationId: resolvedCorrelationId,
+      status: ok ? 'success' : 'failure',
+    },
+    'Published BFF event to RabbitMQ'
+  );
   return ok;
 }
 

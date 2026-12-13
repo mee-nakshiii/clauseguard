@@ -3,6 +3,8 @@ import { rateLimit } from 'express-rate-limit';
 import { LoginSchema, RegisterSchema } from '@clauseguard/domain';
 import { pool } from '../db/postgres/pool.js';
 import { AppError } from '../errors.js';
+import { logger } from '../logger.js';
+import { metrics } from '../metrics.js';
 import { loadAuthUserById, requireAuth, signAuthToken } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
 import { recordAuditEvent } from '../services/audit.js';
@@ -26,6 +28,12 @@ authRouter.post('/register', authLimiter, async (req, res) => {
     req.body.role !== undefined &&
     req.body.role !== 'CONSUMER'
   ) {
+    metrics.recordAuthFailure('forbidden_role');
+    logger.warn({
+      eventType: 'auth.rejected',
+      reason: 'forbidden_role',
+      requestId: req.requestId,
+    });
     throw new AppError(
       403,
       'PRIVILEGED_ROLE_FORBIDDEN',
@@ -83,6 +91,12 @@ authRouter.post('/login', authLimiter, validateBody(LoginSchema), async (req, re
 
   const row = result.rows[0];
   if (!row || !(await verifyPassword(password, row.password_hash))) {
+    metrics.recordAuthFailure('invalid_credentials');
+    logger.warn({
+      eventType: 'auth.rejected',
+      reason: 'invalid_credentials',
+      requestId: req.requestId,
+    });
     throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password.');
   }
 

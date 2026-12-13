@@ -45,6 +45,7 @@ export interface ReminderEvaluationSummary {
   triggeredCount: number;
   notificationsCreated: number;
   overdueCount: number;
+  triggeredItems: Array<{ deadlineType: string; isOverdue: boolean }>;
 }
 
 /**
@@ -57,10 +58,12 @@ export async function evaluateRenewalReminders(
   rmqChannel: Channel | null,
   logger: Logger
 ): Promise<ReminderEvaluationSummary> {
+  const startedAt = Date.now();
   const client = await pool.connect();
   let triggeredCount = 0;
   let notificationsCreated = 0;
   let overdueCount = 0;
+  const triggeredItems: Array<{ deadlineType: string; isOverdue: boolean }> = [];
   const touchedOrgIds = new Set<string>();
   const eventsToPublish: Array<Record<string, unknown>> = [];
 
@@ -162,6 +165,7 @@ export async function evaluateRenewalReminders(
       );
 
       triggeredCount += 1;
+      triggeredItems.push({ deadlineType: row.deadline_type, isOverdue: row.is_overdue });
       touchedOrgIds.add(row.organization_id);
       eventsToPublish.push({
         eventId: `rem-${row.id}`,
@@ -191,6 +195,7 @@ export async function evaluateRenewalReminders(
             persistent: true,
             contentType: 'application/json',
             messageId: String(evt.eventId),
+            correlationId: String(evt.correlationId),
           }
         );
       }
@@ -198,6 +203,9 @@ export async function evaluateRenewalReminders(
 
     logger.info(
       {
+        eventType: 'deadline.reminders.evaluated',
+        durationMs: Date.now() - startedAt,
+        status: 'success',
         evaluatedDueDeadlines: dueRes.rows.length,
         triggeredCount,
         notificationsCreated,
@@ -211,6 +219,7 @@ export async function evaluateRenewalReminders(
       triggeredCount,
       notificationsCreated,
       overdueCount,
+      triggeredItems,
     };
   } catch (err) {
     await client.query('ROLLBACK');

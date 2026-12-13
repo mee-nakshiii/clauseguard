@@ -1,0 +1,337 @@
+{
+  "uid": "clauseguard-ops",
+  "title": "ClauseGuard Operations",
+  "tags": ["clauseguard", "operations", "prometheus"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Service Availability (Prometheus Targets)",
+      "datasource": { "type": "prometheus", "uid": "clauseguard-prometheus" },
+      "gridPos": { "h": 4, "w": 8, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=~\"clauseguard-.*\"}",
+          "legendFormat": "{{job}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "horizontal",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Redis Cache Hit Ratio (%)",
+      "datasource": { "type": "prometheus", "uid": "clauseguard-prometheus" },
+      "gridPos": { "h": 4, "w": 4, "x": 8, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * sum(clauseguard_redis_cache_requests_total{outcome=\"hit\"}) / clamp_min(sum(clauseguard_redis_cache_requests_total), 1)",
+          "legendFormat": "Hit Ratio"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "orange", "value": null },
+              { "color": "green", "value": 50 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Total HTTP Requests & 5xx Errors",
+      "datasource": { "type": "prometheus", "uid": "clauseguard-prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(clauseguard_http_requests_total)",
+          "legendFormat": "Total Requests"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(clauseguard_http_errors_total{status_class=\"5xx\"}) or vector(0)",
+          "legendFormat": "5xx Errors"
+        },
+        {
+          "refId": "C",
+          "expr": "sum(clauseguard_auth_failures_total) or vector(0)",
+          "legendFormat": "Auth Rejections"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "orientation": "horizontal",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Worker Dependency Connectivity",
+      "datasource": { "type": "prometheus", "uid": "clauseguard-prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "clauseguard_worker_connectivity_status",
+          "legendFormat": "{{service}}:{{dependency}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "DISCONNECTED", "color": "red" }, "1": { "text": "CONNECTED", "color": "green" } } }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "orientation": "horizontal",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "BFF Request Throughput (req/s)",
+      "datasource": { "type": "prometheus", "uid": "clauseguard-prometheus" },
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 4 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(clauseguard_http_requests_total[1m])) by (status_class)",
+          "legendFormat": "{{status_class}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "reqps", "min": 0 },
+        "overrides": []
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "BFF Request Latency (p50 & p95)",
+      "datasource": { "type": "prometheus", "uid": "clauseguard-prometheus" },
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 4 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum(rate(clauseguard_http_request_duration_seconds_bucket[2m])) by (le))",
+          "legendFormat": "p95 latency"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.50, sum(rate(clauseguard_http_request_duration_seconds_bucket[2m])) by (le))",
+          "legendFormat": "p50 latency"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "s", "min": 0 },
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "HTTP Error & Auth Rejection Rate (req/s)",
+      "datasource": { "type": "prometheus", "uid": "clauseguard-prometheus" },
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 4 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(clauseguard_http_errors_total[2m])) by (status_class)",
+          "legendFormat": "HTTP {{status_class}}"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rate(clauseguard_auth_failures_total[2m])) by (reason)",
+          "legendFormat": "Auth: {{reason}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "reqps", "min": 0 },
+        "overrides": []
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Redis Cache Hits vs Misses",
+      "datasource": { "type": "prometheus", "uid": "clauseguard-prometheus" },
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 11 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(clauseguard_redis_cache_requests_total) by (cache, outcome)",
+          "legendFormat": "{{cache}} ({{outcome}})"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "min": 0, "decimals": 0 },
+        "overrides": []
+      }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "AI Analysis, Retries & PDF Uploads",
+      "datasource": { "type": "prometheus", "uid": "clauseguard-prometheus" },
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 11 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(clauseguard_ai_requests_total) by (workspace, origin, outcome)",
+          "legendFormat": "AI {{workspace}} ({{origin}}/{{outcome}})"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(clauseguard_ai_retries_total) or vector(0)",
+          "legendFormat": "AI Retries"
+        },
+        {
+          "refId": "C",
+          "expr": "sum(clauseguard_ai_fallbacks_total) or vector(0)",
+          "legendFormat": "Model Fallbacks"
+        },
+        {
+          "refId": "D",
+          "expr": "sum(clauseguard_pdf_uploads_total) by (workspace, outcome)",
+          "legendFormat": "PDF {{workspace}} ({{outcome}})"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "min": 0, "decimals": 0 },
+        "overrides": []
+      }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "MongoDB CDC & RabbitMQ Event Processing",
+      "datasource": { "type": "prometheus", "uid": "clauseguard-prometheus" },
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 11 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(clauseguard_cdc_changes_observed_total) by (collection, operation)",
+          "legendFormat": "CDC observed {{collection}}.{{operation}}"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(clauseguard_cdc_events_published_total) by (outcome)",
+          "legendFormat": "CDC published ({{outcome}})"
+        },
+        {
+          "refId": "C",
+          "expr": "sum(clauseguard_event_worker_consumed_total) by (routing_prefix, outcome)",
+          "legendFormat": "Worker consumed {{routing_prefix}} ({{outcome}})"
+        },
+        {
+          "refId": "D",
+          "expr": "clauseguard_event_worker_duplicates_prevented_total",
+          "legendFormat": "Duplicates prevented"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "min": 0, "decimals": 0 },
+        "overrides": []
+      }
+    },
+    {
+      "id": 11,
+      "type": "stat",
+      "title": "Renewal Reminder Scheduler & Triggers",
+      "datasource": { "type": "prometheus", "uid": "clauseguard-prometheus" },
+      "gridPos": { "h": 5, "w": 24, "x": 0, "y": 18 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(clauseguard_renewal_reminders_runs_total) by (outcome)",
+          "legendFormat": "Scheduler runs ({{outcome}})"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(clauseguard_renewal_reminders_generated_total) by (deadline_type, overdue)",
+          "legendFormat": "Triggered {{deadline_type}} (overdue={{overdue}})"
+        },
+        {
+          "refId": "C",
+          "expr": "clauseguard_renewal_reminders_failures_total",
+          "legendFormat": "Reminder failures"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "min": 0, "decimals": 0 },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "orientation": "horizontal",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }
+      }
+    }
+  ]
+}

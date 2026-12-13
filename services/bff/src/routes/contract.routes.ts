@@ -25,6 +25,8 @@ import { pool } from '../db/postgres/pool.js';
 import { publishEvent } from '../db/rabbitmq/client.js';
 import { invalidateOrganizationCache } from '../db/redis/client.js';
 import { AppError } from '../errors.js';
+import { logger } from '../logger.js';
+import { metrics } from '../metrics.js';
 import { requireAuth, requireEnterpriseMember } from '../middleware/auth.js';
 import { pdfUpload } from '../middleware/upload.js';
 import { validateBody } from '../middleware/validate.js';
@@ -183,11 +185,15 @@ contractRouter.post('/', validateBody(CreateContractSchema), async (req, res) =>
   }
 
   await invalidateOrganizationCache(orgId);
-  publishEvent('contract.created', {
-    organizationId: orgId,
-    contractId: String(contractRow.id),
-    cancellationNoticeDeadline,
-  });
+  publishEvent(
+    'contract.created',
+    {
+      organizationId: orgId,
+      contractId: String(contractRow.id),
+      cancellationNoticeDeadline,
+    },
+    req.requestId
+  );
 
   res.status(201).json({
     contract: mapContract({
@@ -437,12 +443,23 @@ contractRouter.post('/:id/document', pdfUpload.single('file'), async (req, res) 
   });
 
   await invalidateOrganizationCache(orgId);
-  publishEvent('contract.document.uploaded', {
-    organizationId: orgId,
-    contractId: id,
-    documentId: mongoDocId,
-    pageCount: extracted.pageCount,
-  });
+  const nonEmptyPages = extracted.pages.filter((p) => p.text.trim().length > 0);
+  metrics.recordPdfUpload(
+    'enterprise',
+    extracted.extractionStatus === 'EXTRACTED' && nonEmptyPages.length > 0
+      ? 'extracted'
+      : 'scanned_or_failed'
+  );
+  publishEvent(
+    'contract.document.uploaded',
+    {
+      organizationId: orgId,
+      contractId: id,
+      documentId: mongoDocId,
+      pageCount: extracted.pageCount,
+    },
+    req.requestId
+  );
 
   res.status(201).json({
     contract: mapContract({
@@ -549,7 +566,45 @@ contractRouter.post(
     }
 
     const aiProvider = req.app.locals.aiProvider as AiProvider;
-    const analysis = await aiProvider.analyzeEnterpriseContract(nonEmptyPages);
+    const aiStartedAt = Date.now();
+    let analysis;
+    try {
+      analysis = await aiProvider.analyzeEnterpriseContract(nonEmptyPages);
+      metrics.recordAiRequest(
+        'enterprise',
+        'contract_analysis',
+        analysis.analysisOrigin,
+        'success'
+      );
+      logger.info(
+        {
+          eventType: 'ai.enterprise.analyzed',
+          requestId: req.requestId,
+          correlationId: id,
+          provider: analysis.provider,
+          model: analysis.model,
+          analysisOrigin: analysis.analysisOrigin,
+          durationMs: Date.now() - aiStartedAt,
+          status: 'success',
+        },
+        'Enterprise contract AI analysis completed'
+      );
+    } catch (err) {
+      metrics.recordAiRequest('enterprise', 'contract_analysis', 'ERROR', 'failure');
+      logger.error(
+        {
+          eventType: 'ai.enterprise.failed',
+          requestId: req.requestId,
+          correlationId: id,
+          durationMs: Date.now() - aiStartedAt,
+          status: 'failure',
+          errorCode: err instanceof Error && 'code' in err ? String((err as { code: unknown }).code) : 'AI_FAILED',
+          err: err instanceof Error ? err.message : String(err),
+        },
+        'Enterprise contract AI analysis failed'
+      );
+      throw err;
+    }
     const analysisId = crypto.randomUUID();
     const nowIso = new Date().toISOString();
 
@@ -919,12 +974,16 @@ contractRouter.post('/:id/approvals', validateBody(CreateApprovalRequestSchema),
   }
 
   await invalidateOrganizationCache(orgId);
-  publishEvent('contract.approval.requested', {
-    organizationId: orgId,
-    contractId: id,
-    approvalId: String(row.id),
-    requiredRole: body.requiredRole,
-  });
+  publishEvent(
+    'contract.approval.requested',
+    {
+      organizationId: orgId,
+      contractId: id,
+      approvalId: String(row.id),
+      requiredRole: body.requiredRole,
+    },
+    req.requestId
+  );
 
   res.status(201).json({
     approval: {

@@ -2,7 +2,7 @@
 
 AI-assisted vendor contract lifecycle management (**Enterprise Contract Management**, primary workspace) and accessible legal document understanding (**ClauseLens — Understand Before You Sign**, consumer-facing subsection).
 
-> **Current Status (Milestone 5 Implemented — CI, ESLint, SAST, Secret & Dependency Scanning):**
+> **Current Status (Milestone 6 Implemented — Logging, Prometheus Metrics, Grafana & Operational Alerting):**
 > - **Implemented:**
 >   - Monorepo shared packages (`@clauseguard/domain`, `@clauseguard/api-client` with web and React Native adapters, `@clauseguard/ai-core` with bounded retries and verified Gemini fallback chain `gemini-3.5-flash-lite` -> `gemini-3.1-flash-lite`, `gemini-3.5-flash`).
 >   - Docker Compose infrastructure (PostgreSQL 16, MongoDB 7 replica set `rs0`, Redis 7, RabbitMQ 3.13).
@@ -14,8 +14,9 @@ AI-assisted vendor contract lifecycle management (**Enterprise Contract Manageme
 >     - `apps/mfe-clauselens` (`:5177/assets/remoteEntry.js`)
 >   - Cross-platform React Native + Expo SDK 58 Mobile Application (`apps/mobile`, `:8081`) using a single codebase for Android, iOS, and Expo web, sharing `@clauseguard/domain` and `@clauseguard/api-client` (with separate native mobile UI from the federated web MFEs).
 >   - Automated code quality & security pipeline: ESLint 10 (`eslint.config.mjs`), Semgrep custom SAST rules (`.semgrep.yml`), Gitleaks config (`.gitleaks.toml`), `npm run security:audit`, and GitHub Actions workflow (`.github/workflows/ci.yml`).
+>   - Operational observability stack (`docker-compose.observability.yml`): Prometheus (`v2.55.1`), Alertmanager (`v0.27.0`), Grafana OSS (`11.4.0`), Prometheus metrics on BFF (`/metrics/prometheus`), CDC worker (`:9101`), and Event worker (`:9102`), correlation IDs across async RabbitMQ/CDC pipelines, 7 operational alert rules, and auto-provisioned `ClauseGuard Operations` dashboard.
 >   - Three fictional multi-page demo PDFs in `demo/pdfs/` and a dev-only test-artifact cleanup script (`npm run db:cleanup-tests:dry-run`).
-> - **Pending (Milestone 6):** Separate deployment scaling and legacy Java API integration architecture documents (`docs/DEPLOYMENT_SCALING.md`, `docs/LEGACY_JAVA_INTEGRATION.md`).
+> - **Architecture Design Docs Remaining (Non-implemented by design):** Deployment scaling (`docs/DEPLOYMENT_SCALING.md`) and legacy Java API integration (`docs/LEGACY_JAVA_INTEGRATION.md`).
 
 ## Ports
 
@@ -28,6 +29,11 @@ AI-assisted vendor contract lifecycle management (**Enterprise Contract Manageme
 | `apps/mfe-clauselens` (MFE Remote) | `5177` | `http://localhost:5177/assets/remoteEntry.js` |
 | `apps/mobile` (Expo Metro / Web) | `8081` | `http://localhost:8081` |
 | `services/bff` (REST BFF) | `4000` | `http://localhost:4000` |
+| `services/cdc-worker` (Health & Metrics) | `9101` | `http://localhost:9101/metrics/prometheus` |
+| `services/event-worker` (Health & Metrics) | `9102` | `http://localhost:9102/metrics/prometheus` |
+| Prometheus (Local Observability) | `9090` | `http://127.0.0.1:9090` |
+| Alertmanager (Local Observability) | `9093` | `http://127.0.0.1:9093` |
+| Grafana (Local Dashboards) | `3000` | `http://127.0.0.1:3000` |
 
 ## Quick Start (Full Web Stack + Backend)
 
@@ -66,7 +72,15 @@ AI-assisted vendor contract lifecycle management (**Enterprise Contract Manageme
    npm run web:preview
    ```
 7. Open `http://localhost:5173` in your browser.
-8. Run code quality, typechecks, security checks, and automated tests:
+8. Start the lightweight observability stack (`docker-compose.observability.yml`) and verify monitoring UIs:
+   ```powershell
+   npm run obs:up
+   npm run obs:ps
+   ```
+   - Prometheus Targets & Alerts: `http://127.0.0.1:9090`
+   - Alertmanager UI: `http://127.0.0.1:9093`
+   - Grafana (`ClauseGuard Operations` dashboard, dev creds `admin` / `clauseguard_grafana_dev_password`): `http://127.0.0.1:3000`
+9. Run code quality, typechecks, security checks, and automated tests:
    ```powershell
    npm run lint
    npm run typecheck
@@ -126,4 +140,5 @@ Created by `npm run bff:seed` (blocked when `NODE_ENV=production`). Password: `D
 - [MVP Implementation Plan](docs/IMPLEMENTATION_PLAN.md)
 - [Hackathon Evaluation Matrix](docs/EVALUATION_MATRIX.md)
 - [Security Controls, Automated Code Review & CI Pipeline](docs/SECURITY_AND_CI.md)
+- [Observability, Logging, Metrics & Operational Alerts](docs/OBSERVABILITY.md)
 - [Project Instructions & Safety Rules](AGENTS.md)

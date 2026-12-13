@@ -160,12 +160,16 @@ approvalRouter.post(
     }
 
     await invalidateOrganizationCache(orgId);
-    publishEvent('contract.approval.decided', {
-      organizationId: orgId,
-      approvalId,
-      contractId: String(updatedRow.contract_id),
-      decision: body.decision,
-    });
+    publishEvent(
+      'contract.approval.decided',
+      {
+        organizationId: orgId,
+        approvalId,
+        contractId: String(updatedRow.contract_id),
+        decision: body.decision,
+      },
+      req.requestId
+    );
 
     res.json({
       approval: mapApproval({

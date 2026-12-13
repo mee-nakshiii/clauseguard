@@ -1,0 +1,93 @@
+groups:
+  - name: clauseguard-operational-alerts
+    rules:
+      - alert: ClauseGuardBffUnavailable
+        expr: up{job="clauseguard-bff"} == 0
+        for: 20s
+        labels:
+          severity: critical
+          layer: infrastructure
+          service: bff
+        annotations:
+          summary: "ClauseGuard REST BFF scrape target is unreachable"
+          description: "Prometheus cannot scrape the ClauseGuard BFF on host.docker.internal:4000/metrics/prometheus for more than 20s."
+
+      - alert: ClauseGuardCdcWorkerUnavailable
+        expr: >
+          up{job="clauseguard-cdc-worker"} == 0
+          or clauseguard_worker_connectivity_status{service="cdc-worker",dependency="mongodb"} == 0
+          or clauseguard_worker_connectivity_status{service="cdc-worker",dependency="rabbitmq"} == 0
+        for: 20s
+        labels:
+          severity: critical
+          layer: infrastructure
+          service: cdc-worker
+        annotations:
+          summary: "ClauseGuard MongoDB CDC worker unavailable or disconnected"
+          description: "The MongoDB Change Streams CDC worker (:9101) is down or lost MongoDB/RabbitMQ connectivity."
+
+      - alert: ClauseGuardEventWorkerUnavailable
+        expr: >
+          up{job="clauseguard-event-worker"} == 0
+          or clauseguard_worker_connectivity_status{service="event-worker",dependency="postgres"} == 0
+          or clauseguard_worker_connectivity_status{service="event-worker",dependency="rabbitmq"} == 0
+        for: 20s
+        labels:
+          severity: critical
+          layer: infrastructure
+          service: event-worker
+        annotations:
+          summary: "ClauseGuard RabbitMQ event & reminder worker unavailable"
+          description: "The async event & 60/30/15-day reminder worker (:9102) is down or disconnected from PostgreSQL/RabbitMQ."
+
+      - alert: ClauseGuardElevatedHttp5xxRate
+        expr: >
+          (
+            sum(rate(clauseguard_http_errors_total{status_class="5xx"}[2m]))
+            /
+            clamp_min(sum(rate(clauseguard_http_requests_total[2m])), 0.001)
+          ) > 0.05
+          and sum(increase(clauseguard_http_errors_total{status_class="5xx"}[2m])) >= 3
+        for: 30s
+        labels:
+          severity: warning
+          layer: infrastructure
+          service: bff
+        annotations:
+          summary: "Elevated HTTP 5xx server error rate in ClauseGuard BFF"
+          description: "More than 5% of BFF responses over the last 2 minutes returned HTTP 5xx (at least 3 errors observed)."
+
+      - alert: ClauseGuardEventProcessingFailures
+        expr: >
+          sum(increase(clauseguard_event_worker_consumed_total{outcome=~"retry|dlq"}[5m])) >= 1
+          or sum(increase(clauseguard_cdc_events_published_total{outcome="failure"}[5m])) >= 1
+        for: 30s
+        labels:
+          severity: warning
+          layer: infrastructure
+          service: messaging
+        annotations:
+          summary: "RabbitMQ or CDC event processing failures detected"
+          description: "At least one CDC publication failure or event-worker message retry/DLQ event occurred in the last 5 minutes."
+
+      - alert: ClauseGuardRenewalReminderFailures
+        expr: increase(clauseguard_renewal_reminders_failures_total[5m]) >= 1
+        for: 15s
+        labels:
+          severity: critical
+          layer: infrastructure
+          service: event-worker
+        annotations:
+          summary: "Automated renewal reminder evaluation job failed"
+          description: "The operational reminder scheduler failed during PostgreSQL/RabbitMQ evaluation. Separate from business 60/30/15-day contract deadline notifications."
+
+      - alert: ClauseGuardRepeatedAiFailures
+        expr: sum(increase(clauseguard_ai_requests_total{outcome="failure"}[5m])) >= 3
+        for: 30s
+        labels:
+          severity: warning
+          layer: infrastructure
+          service: ai-provider
+        annotations:
+          summary: "Repeated AI provider failures in ClauseGuard"
+          description: "3 or more AI contract/ClauseLens requests failed within the last 5 minutes."

@@ -1,0 +1,45 @@
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+  external_labels:
+    environment: local-dev
+    application: clauseguard
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+            - alertmanager:9093
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets:
+          - localhost:9090
+
+  - job_name: clauseguard-bff
+    metrics_path: /metrics/prometheus
+    static_configs:
+      - targets:
+          - host.docker.internal:4000
+        labels:
+          service: bff
+
+  - job_name: clauseguard-cdc-worker
+    metrics_path: /metrics/prometheus
+    static_configs:
+      - targets:
+          - host.docker.internal:9101
+        labels:
+          service: cdc-worker
+
+  - job_name: clauseguard-event-worker
+    metrics_path: /metrics/prometheus
+    static_configs:
+      - targets:
+          - host.docker.internal:9102
+        labels:
+          service: event-worker

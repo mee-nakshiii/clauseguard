@@ -4,6 +4,8 @@ import type { AuthUser, EnterpriseRole, OrganizationMembership, Role } from '@cl
 import { config } from '../config.js';
 import { pool } from '../db/postgres/pool.js';
 import { AppError } from '../errors.js';
+import { logger } from '../logger.js';
+import { metrics } from '../metrics.js';
 
 export interface JwtClaims {
   sub: string;
@@ -93,6 +95,8 @@ export async function requireAuth(
 ): Promise<void> {
   const header = req.header('authorization');
   if (!header || !header.startsWith('Bearer ')) {
+    metrics.recordAuthFailure('missing_token');
+    logger.warn({ eventType: 'auth.rejected', reason: 'missing_token', requestId: req.requestId });
     return next(new AppError(401, 'UNAUTHORIZED', 'Missing or invalid Bearer token'));
   }
 
@@ -101,11 +105,15 @@ export async function requireAuth(
   try {
     claims = jwt.verify(token, config.JWT_SECRET, { algorithms: ['HS256'] }) as JwtClaims;
   } catch {
+    metrics.recordAuthFailure('invalid_token');
+    logger.warn({ eventType: 'auth.rejected', reason: 'invalid_token', requestId: req.requestId });
     return next(new AppError(401, 'INVALID_TOKEN', 'Authentication token is invalid or expired'));
   }
 
   const user = await loadAuthUserById(claims.sub);
   if (!user) {
+    metrics.recordAuthFailure('user_not_found');
+    logger.warn({ eventType: 'auth.rejected', reason: 'user_not_found', requestId: req.requestId });
     return next(new AppError(401, 'USER_NOT_FOUND', 'Authenticated user no longer exists'));
   }
 
@@ -120,10 +128,13 @@ export function requireEnterpriseMember(
 ): void {
   const user = req.authUser;
   if (!user) {
+    metrics.recordAuthFailure('missing_token');
     return next(new AppError(401, 'UNAUTHORIZED', 'Authentication required'));
   }
 
   if (user.memberships.length === 0) {
+    metrics.recordAuthFailure('forbidden_role');
+    logger.warn({ eventType: 'auth.rejected', reason: 'forbidden_role', requestId: req.requestId });
     return next(
       new AppError(
         403,
@@ -139,6 +150,8 @@ export function requireEnterpriseMember(
   if (requestedOrgId) {
     membership = user.memberships.find((m) => m.organizationId === requestedOrgId);
     if (!membership) {
+      metrics.recordAuthFailure('forbidden_org');
+      logger.warn({ eventType: 'auth.rejected', reason: 'forbidden_org', requestId: req.requestId });
       return next(
         new AppError(
           403,
@@ -160,6 +173,7 @@ export function requireEnterpriseMember(
   }
 
   if (!membership) {
+    metrics.recordAuthFailure('forbidden_org');
     return next(new AppError(403, 'ORGANIZATION_FORBIDDEN', 'Organization membership required'));
   }
 
@@ -175,9 +189,12 @@ export function requireEnterpriseMember(
 export function requireRoles(...allowedRoles: EnterpriseRole[]) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     if (!req.enterprise) {
+      metrics.recordAuthFailure('forbidden_org');
       return next(new AppError(403, 'ORGANIZATION_FORBIDDEN', 'Enterprise context required'));
     }
     if (!allowedRoles.includes(req.enterprise.role)) {
+      metrics.recordAuthFailure('forbidden_role');
+      logger.warn({ eventType: 'auth.rejected', reason: 'forbidden_role', requestId: req.requestId });
       return next(
         new AppError(
           403,

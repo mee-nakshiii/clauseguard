@@ -1,0 +1,18 @@
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: local-ops-ui
+  group_by:
+    - alertname
+    - service
+    - severity
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 1h
+
+receivers:
+  - name: local-ops-ui
+    # Local development stack inspects firing/resolved operational alerts via
+    # the Alertmanager web UI (http://127.0.0.1:9093) and Prometheus Alerts view.
+    # External SMTP/SMS/PagerDuty webhooks are intentionally not configured for this local MVP.

@@ -509,8 +509,18 @@ export class GeminiAiProvider implements AiProvider {
   ): Promise<{ data: T; usedModel: string }> {
     const client = this.getClient();
     let lastError: AiProviderError | null = null;
+    let previousModel: string | null = null;
 
     for (const modelName of this.modelsToTry) {
+      if (previousModel) {
+        this.config.onTelemetry?.({
+          type: 'fallback',
+          provider: this.name,
+          fromModel: previousModel,
+          toModel: modelName,
+          reason: lastError?.code ?? 'PROVIDER_ERROR',
+        });
+      }
       for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
         try {
           const response = await client.models.generateContent({
@@ -564,11 +574,19 @@ export class GeminiAiProvider implements AiProvider {
             break;
           }
           if (attempt < this.maxRetries) {
+            this.config.onTelemetry?.({
+              type: 'retry',
+              provider: this.name,
+              model: modelName,
+              attempt: attempt + 1,
+              reason: classified.code,
+            });
             const backoffMs = Math.min(4000, 600 * 2 ** attempt) + Math.floor(Math.random() * 200);
             await new Promise((r) => setTimeout(r, backoffMs));
           }
         }
       }
+      previousModel = modelName;
     }
 
     throw (

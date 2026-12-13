@@ -158,6 +158,13 @@ test('health, readiness, and metrics endpoints report live dependencies', async 
   const metricsRes = await apiJson('/metrics');
   assert.equal(metricsRes.status, 200);
   assert.equal(typeof metricsRes.data.totalRequests, 'number');
+
+  const promRes = await fetch(`${baseUrl}/metrics/prometheus`);
+  assert.equal(promRes.status, 200);
+  assert.ok(promRes.headers.get('content-type')?.includes('text/plain'));
+  const promBody = await promRes.text();
+  assert.ok(promBody.includes('clauseguard_service_up{service="bff"} 1'));
+  assert.ok(promBody.includes('clauseguard_http_requests_total'));
 });
 
 test('auth registration blocks privileged roles and consumer cannot access enterprise endpoints', async () => {

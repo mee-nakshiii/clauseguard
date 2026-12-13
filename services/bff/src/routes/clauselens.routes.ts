@@ -18,6 +18,8 @@ import {
 } from '../db/mongo/client.js';
 import type { ClauseLensDocumentRecord } from '../db/mongo/types.js';
 import { AppError } from '../errors.js';
+import { logger } from '../logger.js';
+import { metrics } from '../metrics.js';
 import { requireAuth } from '../middleware/auth.js';
 import { pdfUpload } from '../middleware/upload.js';
 import { validateBody } from '../middleware/validate.js';
@@ -89,6 +91,12 @@ async function loadOwnedClauseLensDoc(
 
   // Strict personal ownership check (enterprise admins cannot read another user's ClauseLens doc)
   if (doc.ownerUserId !== ownerUserId) {
+    metrics.recordAuthFailure('forbidden_ownership');
+    logger.warn({
+      eventType: 'auth.rejected',
+      reason: 'forbidden_ownership',
+      workspace: 'clauselens',
+    });
     throw new AppError(
       403,
       'DOCUMENT_OWNERSHIP_FORBIDDEN',
@@ -134,6 +142,13 @@ clauselensRouter.post(
       pages = extracted.pages;
       extractionStatus = extracted.extractionStatus;
       extractionError = extracted.extractionError;
+      const nonEmptyPages = pages.filter((p) => p.text.trim().length > 0);
+      metrics.recordPdfUpload(
+        'clauselens',
+        extractionStatus === 'EXTRACTED' && nonEmptyPages.length > 0
+          ? 'extracted'
+          : 'scanned_or_failed'
+      );
     }
 
     const docId = crypto.randomUUID();
@@ -252,7 +267,42 @@ clauselensRouter.post(
     const { language } = req.body as { language: 'en' | 'ml' };
 
     const aiProvider = req.app.locals.aiProvider as AiProvider;
-    const analysis = await aiProvider.analyzeClauseLensDocument(nonEmptyPages, language);
+    const aiStartedAt = Date.now();
+    let analysis;
+    try {
+      analysis = await aiProvider.analyzeClauseLensDocument(nonEmptyPages, language);
+      metrics.recordAiRequest('clauselens', 'doc_analysis', analysis.analysisOrigin, 'success');
+      logger.info(
+        {
+          eventType: 'ai.clauselens.analyzed',
+          requestId: req.requestId,
+          correlationId: doc._id,
+          language,
+          provider: analysis.provider,
+          model: analysis.model,
+          analysisOrigin: analysis.analysisOrigin,
+          durationMs: Date.now() - aiStartedAt,
+          status: 'success',
+        },
+        'ClauseLens document AI analysis completed'
+      );
+    } catch (err) {
+      metrics.recordAiRequest('clauselens', 'doc_analysis', 'ERROR', 'failure');
+      logger.error(
+        {
+          eventType: 'ai.clauselens.failed',
+          requestId: req.requestId,
+          correlationId: doc._id,
+          language,
+          durationMs: Date.now() - aiStartedAt,
+          status: 'failure',
+          errorCode: err instanceof Error && 'code' in err ? String((err as { code: unknown }).code) : 'AI_FAILED',
+          err: err instanceof Error ? err.message : String(err),
+        },
+        'ClauseLens document AI analysis failed'
+      );
+      throw err;
+    }
     const nowIso = new Date().toISOString();
 
     await getClauseLensDocumentsCollection().updateOne(
@@ -327,7 +377,42 @@ clauselensRouter.post(
     const { question, language } = req.body as { question: string; language: 'en' | 'ml' };
 
     const aiProvider = req.app.locals.aiProvider as AiProvider;
-    const qaResult = await aiProvider.answerClauseLensQuestion(nonEmptyPages, question, language);
+    const aiStartedAt = Date.now();
+    let qaResult;
+    try {
+      qaResult = await aiProvider.answerClauseLensQuestion(nonEmptyPages, question, language);
+      metrics.recordAiRequest('clauselens', 'qa', qaResult.analysisOrigin, 'success');
+      logger.info(
+        {
+          eventType: 'ai.clauselens.qa',
+          requestId: req.requestId,
+          correlationId: doc._id,
+          language,
+          provider: qaResult.provider,
+          model: qaResult.model,
+          analysisOrigin: qaResult.analysisOrigin,
+          durationMs: Date.now() - aiStartedAt,
+          status: 'success',
+        },
+        'ClauseLens document Q&A completed'
+      );
+    } catch (err) {
+      metrics.recordAiRequest('clauselens', 'qa', 'ERROR', 'failure');
+      logger.error(
+        {
+          eventType: 'ai.clauselens.qa_failed',
+          requestId: req.requestId,
+          correlationId: doc._id,
+          language,
+          durationMs: Date.now() - aiStartedAt,
+          status: 'failure',
+          errorCode: err instanceof Error && 'code' in err ? String((err as { code: unknown }).code) : 'AI_FAILED',
+          err: err instanceof Error ? err.message : String(err),
+        },
+        'ClauseLens document Q&A failed'
+      );
+      throw err;
+    }
     const nowIso = new Date().toISOString();
 
     await getClauseLensDocumentsCollection().updateOne(

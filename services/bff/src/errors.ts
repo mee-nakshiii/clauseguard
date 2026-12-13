@@ -3,6 +3,7 @@ import multer from 'multer';
 import { ZodError } from 'zod';
 import { AiProviderError } from '@clauseguard/ai-core';
 import { logger } from './logger.js';
+import { metrics } from './metrics.js';
 
 export class AppError extends Error {
   constructor(
@@ -33,6 +34,12 @@ export function errorHandler(
   _next: NextFunction
 ): void {
   if (err instanceof AppError) {
+    if (err.code === 'INVALID_FILE_TYPE' || err.code === 'INVALID_PDF_FILE') {
+      metrics.recordPdfUpload(
+        req.originalUrl.includes('/clauselens/') ? 'clauselens' : 'enterprise',
+        'rejected'
+      );
+    }
     res.status(err.statusCode).json({
       error: {
         code: err.code,
@@ -69,6 +76,10 @@ export function errorHandler(
 
   if (err instanceof multer.MulterError) {
     const status = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+    metrics.recordPdfUpload(
+      req.originalUrl.includes('/clauselens/') ? 'clauselens' : 'enterprise',
+      'rejected'
+    );
     res.status(status).json({
       error: {
         code: err.code || 'UPLOAD_ERROR',
@@ -79,7 +90,10 @@ export function errorHandler(
     return;
   }
 
-  logger.error({ err, requestId: req.requestId }, 'Unhandled BFF error');
+  logger.error(
+    { err: err instanceof Error ? err.message : 'Unknown error', requestId: req.requestId },
+    'Unhandled BFF error'
+  );
   res.status(500).json({
     error: {
       code: 'INTERNAL_SERVER_ERROR',

@@ -124,6 +124,22 @@ export interface ClauseLensQaOutput {
   disclaimer: string;
 }
 
+export type AiTelemetryEvent =
+  | {
+      type: 'retry';
+      provider: string;
+      model: string;
+      attempt: number;
+      reason: string;
+    }
+  | {
+      type: 'fallback';
+      provider: string;
+      fromModel: string;
+      toModel: string;
+      reason: string;
+    };
+
 export interface AiProviderConfig {
   provider: string;
   apiKey?: string;
@@ -131,6 +147,7 @@ export interface AiProviderConfig {
   fallbackModels?: string[];
   timeoutMs?: number;
   maxRetries?: number;
+  onTelemetry?: (event: AiTelemetryEvent) => void;
 }
 
 export interface AiProvider {

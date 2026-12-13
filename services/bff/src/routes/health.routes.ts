@@ -45,6 +45,22 @@ healthRouter.get('/ready', async (_req, res) => {
   });
 });
 
-healthRouter.get('/metrics', (_req, res) => {
+healthRouter.get('/metrics', (req, res) => {
+  const accept = req.header('accept') ?? '';
+  const wantPrometheus =
+    req.query.format === 'prometheus' ||
+    accept.includes('application/openmetrics-text') ||
+    accept.includes('text/plain');
+
+  if (wantPrometheus) {
+    res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
+    res.send(metrics.toPrometheusText());
+    return;
+  }
   res.json(metrics.snapshot());
+});
+
+healthRouter.get('/metrics/prometheus', (_req, res) => {
+  res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
+  res.send(metrics.toPrometheusText());
 });

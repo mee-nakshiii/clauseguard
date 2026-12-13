@@ -18,13 +18,13 @@ dashboardRouter.get('/summary', async (req, res) => {
 
   const cached = await getCachedJson<Omit<DashboardSummary, 'cacheStatus'>>(cacheKey);
   if (cached) {
-    metrics.recordCacheHit();
+    metrics.recordCacheHit('dashboard_summary');
     res.setHeader('X-Cache', 'HIT');
     res.json({ ...cached, cacheStatus: 'HIT' } satisfies DashboardSummary);
     return;
   }
 
-  metrics.recordCacheMiss();
+  metrics.recordCacheMiss('dashboard_summary');
 
   const [contractsAgg, deadlinesAgg, approvalsAgg, deptSpend] = await Promise.all([
     pool.query<{

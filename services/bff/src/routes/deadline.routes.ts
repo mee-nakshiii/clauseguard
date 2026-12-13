@@ -19,13 +19,13 @@ deadlineRouter.get('/upcoming', async (req, res) => {
 
   const cached = await getCachedJson<{ deadlines: RenewalDeadline[] }>(cacheKey);
   if (cached) {
-    metrics.recordCacheHit();
+    metrics.recordCacheHit('upcoming_deadlines');
     res.setHeader('X-Cache', 'HIT');
     res.json({ ...cached, cacheStatus: 'HIT' });
     return;
   }
 
-  metrics.recordCacheMiss();
+  metrics.recordCacheMiss('upcoming_deadlines');
   const result = await pool.query(
     `SELECT d.*, c.title AS contract_title, c.expiry_date, c.cancellation_notice_deadline,
             c.auto_renew, v.name AS vendor_name

@@ -31,6 +31,33 @@ export function createApp() {
     fallbackModels: config.GEMINI_FALLBACK_MODELS.split(',')
       .map((s) => s.trim())
       .filter(Boolean),
+    onTelemetry: (evt) => {
+      if (evt.type === 'retry') {
+        metrics.recordAiRetry(evt.provider, evt.reason);
+        logger.warn(
+          {
+            eventType: 'ai.retry',
+            provider: evt.provider,
+            model: evt.model,
+            attempt: evt.attempt,
+            reason: evt.reason,
+          },
+          'AI provider transient failure; retrying'
+        );
+      } else if (evt.type === 'fallback') {
+        metrics.recordAiFallback(evt.fromModel, evt.toModel);
+        logger.warn(
+          {
+            eventType: 'ai.fallback',
+            provider: evt.provider,
+            fromModel: evt.fromModel,
+            toModel: evt.toModel,
+            reason: evt.reason,
+          },
+          'AI provider switching to fallback model'
+        );
+      }
+    },
   });
 
   app.use(requestIdMiddleware);
@@ -71,9 +98,19 @@ export function createApp() {
     })
   );
 
-  app.use((_req, res, next) => {
+  app.use((req, res, next) => {
+    const startedNs = process.hrtime.bigint();
     res.on('finish', () => {
-      metrics.recordRequest(res.statusCode);
+      const durationSeconds = Number(process.hrtime.bigint() - startedNs) / 1e9;
+      const matchedRoute = req.route?.path
+        ? `${req.baseUrl}${String(req.route.path)}`
+        : req.path === '/health' ||
+            req.path === '/ready' ||
+            req.path === '/metrics' ||
+            req.path === '/metrics/prometheus'
+          ? req.path
+          : 'unmatched';
+      metrics.recordHttpRequest(req.method, matchedRoute, res.statusCode, durationSeconds);
     });
     next();
   });
