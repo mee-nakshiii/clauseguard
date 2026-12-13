@@ -78,11 +78,12 @@ Full traceability with repository file paths, verification evidence, and limitat
   - `npm test`: `14/14` passed (`6/6` BFF integration tests, `4/4` `ai-core` unit tests, `4/4` `domain` unit tests).
   - `npm run web:build`, `expo-doctor`, Expo Web production export (`npm run mobile:export:web`), and Android/iOS `.hbc` bundles passed locally.
 - **Remote GitHub Actions History (`ci.yml`):**
-  - Runs `#1` (`6733b08`) and `#2` (`931c6c2`): `Automated Unit & Integration Tests` **PASSED**, `Security Scans` **PASSED**, `Code Quality` **FAILED** (`Cannot find module './src/storage/tokenStorage'` because `.gitignore` `storage/` excluded `apps/mobile/src/storage/tokenStorage.ts`), `Build Verification` **SKIPPED**.
-  - **Fix Applied Locally:** Added `!apps/mobile/src/storage/` and `!apps/mobile/src/storage/tokenStorage.ts` exceptions in `.gitignore` and upgraded core GitHub Actions (`actions/checkout`, `actions/setup-node`, `actions/upload-artifact`) to `@v7` (`node24` action wrapper runtime, keeping Node.js 22 app builds). Full remote CI pass remains **pending** the next push.
+  - Runs `#1` (`6733b08`) & `#2` (`931c6c2`): `Automated Unit & Integration Tests` **PASSED**, `Security Scans` **PASSED**, `Code Quality` **FAILED** (`.gitignore` excluded `tokenStorage.ts`), `Build Verification` **SKIPPED**.
+  - Run `#3` (`c936786`): `Code Quality` **PASSED**, `Automated Unit & Integration Tests` **PASSED**, `Build Verification` **PASSED**, `Semgrep SAST` **PASSED**, `Gitleaks` **FAILED** (`2` heuristic `generic-api-key` false positives on fictional `Idempotency-Key` lines `167` & `185` in `docs/LEGACY_JAVA_INTEGRATION.md`), `npm audit` **SKIPPED**, artifact upload **PASSED**.
+  - **Local Fixes Applied:** Replaced the doc UUID with `example-idempotency-key-001`, added fingerprint-scoped historical exemptions in `.gitleaksignore`, and ensured Gitleaks & `npm audit` both run (`if: ${{ !cancelled() }}`) without weakening failure gates. Full remote CI pass awaits re-run on the next push.
 
 ### Security Scan Results (Verified Locally)
-- **Gitleaks (`.gitleaks.toml`):** `0` leaks across `8` Git commits (`1.28 MB`) and all first-party source directories (`~7.51 MB`).
+- **Gitleaks (`.gitleaks.toml` + `.gitleaksignore`):** `0` leaks locally across `11` Git commits (`1.86 MB`) and all `182` tracked/stageable first-party files (`880.14 KB`) after remediating the 2 heuristic false positives from remote run `#3` (`c936786`).
 - **Semgrep offline custom ruleset (`.semgrep.yml`, 8 rules / 78 files):** Remediated 1 dynamic SQL `WHERE` clause in `contract.routes.ts` → re-scan **`0` blocking findings**.
 - **`npm audit --audit-level=high`:** `0` critical, `0` high, `0` low, **`3` moderate** transitive `minimatch` advisories (`@expo/fingerprint` -> `expo@58.1.3`; auto-fix would require breaking downgrade to Expo 52).
 
@@ -162,5 +163,5 @@ Full traceability with repository file paths, verification evidence, and limitat
 1. **AWS Cloud, Autoscaling & Multi-Region DR (`docs/DEPLOYMENT_SCALING.md`):** Theoretical architecture and illustrative capacity estimates only — not provisioned or load-tested.
 2. **Legacy Java Integration (`docs/LEGACY_JAVA_INTEGRATION.md`):** Theoretical ACL design and fictional contracts only — no live Java server or VPN exists.
 3. **Expo Mobile Hardware Runtime (`apps/mobile`):** Verified via TypeScript, `expo-doctor`, Hermes `.hbc` bundle export, and Expo Web chrome viewport testing; **not** verified on physical Android/iOS hardware.
-4. **GitHub Actions Remote Execution (`.github/workflows/ci.yml`):** Runs `#1` (`6733b08`) and `#2` (`931c6c2`) passed `Automated Unit & Integration Tests` and `Security Scans` but failed `Code Quality` because `.gitignore` excluded `apps/mobile/src/storage/tokenStorage.ts` (and skipped `Build Verification`). Fixed locally via `.gitignore` exceptions and `@v7` action upgrades; full remote CI pass awaits commit, push, and workflow re-verification.
+4. **GitHub Actions Remote Execution (`.github/workflows/ci.yml`):** Run `#3` (`c936786`) passed `Code Quality`, `Automated Unit & Integration Tests`, `Build Verification`, and `Semgrep SAST`, but failed `Gitleaks` on 2 heuristic documentation false positives (`LEGACY_JAVA_INTEGRATION.md`) and skipped `npm audit`. Remediated locally; full remote CI pass awaits commit, push, and re-verification.
 5. **Scanned PDF OCR & External Alert Paging:** Image-only PDFs return an explicit `422` without OCR; Alertmanager stops at the local UI rather than emailing/SMSing external pagers.

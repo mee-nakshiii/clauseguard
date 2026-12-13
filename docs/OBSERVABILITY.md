@@ -1,6 +1,6 @@
 # ClauseGuard — Observability, Structured Logging, Metrics & Alerting
 
-> **Verification Scope:** All logging, metrics, Prometheus target scrapes, Grafana provisioning, and alert firing/recovery were verified locally against running BFF, CDC worker, Event worker, Docker Compose core infrastructure, and the lightweight observability stack on Windows 11 + Docker Desktop. Automated CI tests pass remotely (`6733b08`/`931c6c2`), while full remote `code_quality` + `build_verification` completion awaits re-running GitHub Actions after the `.gitignore` fix.
+> **Verification Scope:** All logging, metrics, Prometheus target scrapes, Grafana provisioning, and alert firing/recovery were verified locally against running BFF, CDC worker, Event worker, Docker Compose core infrastructure, and the lightweight observability stack on Windows 11 + Docker Desktop. Remote CI run `#3` (`c936786`) passed `Code Quality`, `Automated Unit & Integration Tests`, `Build Verification`, and `Semgrep SAST`; full remote `security_scanning` completion awaits re-running GitHub Actions after remediating the 2 heuristic Gitleaks documentation false positives.
 
 ---
 

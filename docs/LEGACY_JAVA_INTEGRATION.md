@@ -164,7 +164,7 @@ POST /api/contracts/CNT-2026-019/status HTTP/1.1
 Host: procurement-gw.internal.example.local
 Authorization: Bearer <oauth2-client-credentials-token>
 Content-Type: application/json
-Idempotency-Key: c9d2a1b4-8b9f-4c72-a11d-2c8a31f4e019
+Idempotency-Key: example-idempotency-key-001
 
 {
   "clauseGuardContractId": "5e9b2f10-7c4d-4d62-9b14-1a22b33c44d5",
@@ -182,7 +182,7 @@ Idempotency-Key: c9d2a1b4-8b9f-4c72-a11d-2c8a31f4e019
   "contractId": "CNT-2026-019",
   "acknowledged": true,
   "procurementStatus": "APPROVED_ACTIVE",
-  "idempotencyKey": "c9d2a1b4-8b9f-4c72-a11d-2c8a31f4e019",
+  "idempotencyKey": "example-idempotency-key-001",
   "recordedAt": "2026-12-13T05:10:01Z"
 }
 ```

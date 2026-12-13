@@ -2,13 +2,11 @@
 
 This document details ClauseGuard's Milestone 5 automated code quality checks, static/secret/dependency security scans, targeted security hardening, and GitHub Actions CI configuration.
 
-> **Verification Boundary:** ClauseGuard's automated quality and security checks have been verified **locally** on Windows 11 + Docker Desktop. Remote GitHub Actions runs **#1 (`6733b08`)** and **#2 (`931c6c2`)** on `ubuntu-latest` produced:
-> - `Automated Unit & Integration Tests`: **PASSED**
-> - `Security Scans (Semgrep, Gitleaks, npm audit)`: **PASSED**
-> - `Code Quality (ESLint & TypeScript)`: **FAILED** (`Cannot find module './src/storage/tokenStorage'` because `.gitignore` rule `storage/` accidentally excluded `apps/mobile/src/storage/tokenStorage.ts`)
-> - `Build Verification`: **SKIPPED** (due to `needs: [code_quality]`)
+> **Verification Boundary:** ClauseGuard's automated quality and security checks have been verified **locally** on Windows 11 + Docker Desktop. Remote GitHub Actions runs on `ubuntu-latest` produced:
+> - **Runs #1 (`6733b08`) & #2 (`931c6c2`):** `Automated Unit & Integration Tests` **PASSED**, `Security Scans` **PASSED**, `Code Quality` **FAILED** (`.gitignore` excluded `apps/mobile/src/storage/tokenStorage.ts`), `Build Verification` **SKIPPED**.
+> - **Run #3 (`c936786`):** `Code Quality` **PASSED**, `Automated Unit & Integration Tests` **PASSED**, `Build Verification` **PASSED**, `Semgrep SAST` **PASSED**, `Security report artifact upload` **PASSED**, `Gitleaks` **FAILED** (`2` heuristic `generic-api-key` false positives in historical commit `c936786:docs/LEGACY_JAVA_INTEGRATION.md` lines `167` & `185`), and `npm audit` was **SKIPPED** following Gitleaks failure.
 >
-> Both the `.gitignore` exception for `apps/mobile/src/storage/tokenStorage.ts` and GitHub Actions `v7` (Node 24 action runtime, preserving Node 22 app runtime) upgrades have been applied locally; a full passing remote CI run will only be claimed after committing, pushing, and verifying the next GitHub Actions run. The application has **not** undergone external penetration testing or formal production certification.
+> Locally, the fictional `Idempotency-Key` UUID in `docs/LEGACY_JAVA_INTEGRATION.md` was replaced with `example-idempotency-key-001`, `.gitleaksignore` records fingerprint-scoped exceptions for those 2 historical documentation lines, and `.github/workflows/ci.yml` sets `if: ${{ !cancelled() }}` on Gitleaks and `npm audit` so all 3 security scanners execute and report independently while still failing the job if any check fails. A complete passing remote CI run will only be claimed after the next commit/push succeeds. The application has **not** undergone external penetration testing or formal production certification.
 
 ---
 
@@ -21,8 +19,8 @@ This document details ClauseGuard's Milestone 5 automated code quality checks, s
   2. **`automated_tests`:** Starts disposable Postgres, MongoDB replica set (`rs0` via `mongo-init`), Redis, and RabbitMQ containers via `docker compose up -d --wait`, runs `npm run infra:health`, `npm run bff:migrate`, and `npm test` (using ephemeral CI-only secrets and `GEMINI_API_KEY=''` so deterministic fallback & unit/integration suites run without live paid API keys), tears down containers with `docker compose down -v`, and uploads `ci-test-output.log`.
   3. **`security_scanning`:** Checks out full Git history (`fetch-depth: 0`) and executes:
      - **Semgrep SAST** (`semgrep/semgrep:latest` with `--metrics=off --config .semgrep.yml --config p/typescript --config p/react --config p/secrets --error`)
-     - **Gitleaks Secret Scan** (`zricethezav/gitleaks:latest` against source and full Git commit history using `.gitleaks.toml` with `--redact`)
-     - **npm Dependency Audit** (`npm audit --json` artifact + `npm run security:audit` gate failing on `high` or `critical` vulnerabilities)
+     - **Gitleaks Secret Scan** (`zricethezav/gitleaks:latest` against source and full Git commit history using `.gitleaks.toml` + `.gitleaksignore` with `--redact` and `if: ${{ !cancelled() }}`)
+     - **npm Dependency Audit** (`if: ${{ !cancelled() }}`; generates `npm-audit-report.json` artifact and enforces `npm run security:audit` gate failing on `high` or `critical` vulnerabilities even if another scanner failed)
      - Uploads `semgrep-report.json`, `gitleaks-report.json`, and `npm-audit-report.json` even when checks fail (`if: always()`), without blanket `continue-on-error`.
   4. **`build_verification`:** Dependent on `code_quality`; verifies `npm run build:services`, `npm run web:build`, `npm run mobile:export:web`, and `npm run mobile:export:bundles` (Android & iOS `.hbc` bundles).
 
@@ -45,7 +43,8 @@ Custom first-party SAST rules covering:
 
 ### Gitleaks (`.gitleaks.toml`)
 - Uses Gitleaks default ruleset (`useDefault = true`) across source and Git commit history with `--redact`.
-- Narrowly scoped allowlist covers only explicit development placeholders from `.env.example`, `seed.ts` (`DemoPassword123!`), and unit/integration test fixtures (`test-only-jwt-secret-32chars`, `test-gemini-key-unused`). Untracked `.env` files are excluded via `.gitignore`.
+- Narrowly scoped allowlist in `.gitleaks.toml` covers only explicit development placeholders from `.env.example`, `seed.ts` (`DemoPassword123!`), and unit/integration test fixtures (`test-only-jwt-secret-32chars`, `test-gemini-key-unused`). Untracked `.env` files are excluded via `.gitignore`.
+- Fingerprint-scoped exceptions in `.gitleaksignore` address only two verified heuristic false positives in historical commit `c936786c093962abe579bb468e34e3e1d237e43d` (`docs/LEGACY_JAVA_INTEGRATION.md` lines `167` & `185`, fictional `Idempotency-Key` UUID example replaced in the working tree by `example-idempotency-key-001`).
 
 ### Dependency Audit (`npm audit`)
 - Gate policy (`npm run security:audit`): `npm audit --audit-level=high` fails builds on **high** or **critical** vulnerabilities while reporting moderate/low advisories transparently.
@@ -115,5 +114,5 @@ docker run --rm `
 
 - **ESLint (`npm run lint`):** `0` errors, `0` warnings across all 12 workspaces after resolving 1 dead variable (`cacheStatus`), 1 lazy `useState` `Date.now()` initializer (`mfe-contract-vault`), 1 dead initializer (`contractTitle` in `approval.routes.ts`), and narrowly annotating Express `namespace Express` augmentations.
 - **Semgrep (`.semgrep.yml` on 78 target files / 8 rules):** Flagged `1` dynamic SQL `WHERE ${conditions.join(' AND ')}` construction in `services/bff/src/routes/contract.routes.ts`; refactored to static nullable parameters (`$2::text IS NULL OR ...`). Re-scan result: **`0` findings**. *(Note: Remote Semgrep registry packs `p/typescript`, `p/react`, `p/secrets` are configured for GitHub-hosted CI runners where external registry fetch is unconstrained; local Docker verification ran the offline `.semgrep.yml` ruleset.)*
-- **Gitleaks:** `0` leaks across `8` Git commits (`1.28 MB`) and all first-party directories (`apps`, `services`, `packages`, `infra`, `docs`, `.github`, ~`7.51 MB`). Local untracked `.env` holds the developer's local config and is excluded from Git tracking.
+- **Gitleaks:** Local post-remediation scans report **`0` leaks** across `11` Git commits (`1.86 MB`) with `.gitleaks.toml` + `.gitleaksignore`, and **`0` leaks** across all `182` tracked/stageable first-party files (`880.14 KB`). Local untracked `.env` holds the developer's local config (excluded from Git tracking). *(Remote run `#3` at `c936786` prior to this fix flagged 2 `generic-api-key` false positives on fictional `Idempotency-Key` documentation lines `167` and `185` of `docs/LEGACY_JAVA_INTEGRATION.md`, now remediated.)*
 - **Dependency Audit (`npm audit`):** `0` critical, `0` high, `0` low, **`3` moderate** (`minimatch` ReDoS/`escape()` advisory inside `@expo/fingerprint` -> transitive under `expo@58.1.3`). Automatic fix (`npm audit fix --force`) proposes downgrading `expo` to `52.0.49` (breaking Expo SDK 58), so it was **not** applied; CLI build-time fingerprinting has no runtime exposure in the BFF or mobile client.

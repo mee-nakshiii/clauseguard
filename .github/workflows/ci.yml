@@ -143,6 +143,7 @@ jobs:
             --error
 
       - name: Run Gitleaks secret detection (source & Git history)
+        if: ${{ !cancelled() }}
         run: |
           docker run --rm \
             -v "${{ github.workspace }}:/repo" \
@@ -155,6 +156,7 @@ jobs:
             --report-path=/repo/gitleaks-report.json
 
       - name: Generate npm dependency vulnerability report
+        if: ${{ !cancelled() }}
         run: |
           npm audit --json > npm-audit-report.json || true
           npm run security:audit

@@ -1,0 +1,5 @@
+# Fingerprint-scoped allowlist for verified false positives in historical commit c936786c093962abe579bb468e34e3e1d237e43d.
+# Both lines in docs/LEGACY_JAVA_INTEGRATION.md were fictional HTTP Idempotency-Key documentation examples
+# flagged heuristically by Gitleaks rule `generic-api-key`, replaced in working tree by `example-idempotency-key-001`.
+c936786c093962abe579bb468e34e3e1d237e43d:docs/LEGACY_JAVA_INTEGRATION.md:generic-api-key:167
+c936786c093962abe579bb468e34e3e1d237e43d:docs/LEGACY_JAVA_INTEGRATION.md:generic-api-key:185
